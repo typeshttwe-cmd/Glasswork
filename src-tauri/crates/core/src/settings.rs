@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const SETTINGS_VERSION: u32 = 1;
+pub const SETTINGS_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -254,7 +254,7 @@ pub struct Dock {
     pub launch_animation: LaunchAnimation,
     pub labels: bool,
     pub margin: f64,
-    /// Auto-hide the Windows taskbar while the dock runs (restored on exit).
+    /// Hide the Windows taskbar while the dock runs (restored on exit).
     pub hide_taskbar: bool,
 }
 
@@ -322,7 +322,7 @@ impl Default for Dock {
             launch_animation: LaunchAnimation::Bounce,
             labels: true,
             margin: 8.0,
-            hide_taskbar: false,
+            hide_taskbar: true,
         }
     }
 }
@@ -666,6 +666,10 @@ impl Settings {
                 self.weather.longitude = None;
             }
         }
+        // Version 2: the Dock replaces the taskbar by default.
+        if self.version < 2 {
+            self.dock.hide_taskbar = true;
+        }
         self.version = SETTINGS_VERSION;
         usize::from(before != *self)
     }
@@ -695,6 +699,20 @@ mod tests {
     fn unknown_fields_are_ignored() {
         let s: Settings = serde_json::from_str(r#"{"futureThing":1,"dock":{"zzz":2}}"#).unwrap();
         assert_eq!(s.dock, Dock::default());
+    }
+
+    #[test]
+    fn version_1_settings_hide_the_taskbar() {
+        let mut s = Settings::default();
+        s.version = 1;
+        s.dock.hide_taskbar = false;
+        s.sanitize();
+        assert!(s.dock.hide_taskbar);
+        assert_eq!(s.version, SETTINGS_VERSION);
+        // After migration the user's choice sticks.
+        s.dock.hide_taskbar = false;
+        s.sanitize();
+        assert!(!s.dock.hide_taskbar);
     }
 
     #[test]

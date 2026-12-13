@@ -104,10 +104,17 @@ pub fn sync_windows_side(app: &AppHandle, old: &Settings, new: &Settings) -> Res
             if !win::taskbar::autohide() {
                 win::taskbar::set_autohide(true);
             }
-        } else if let Some(orig) = j.taskbar_autohide.take() {
-            drop(j);
-            win::taskbar::set_autohide(orig);
-            state.save_journal();
+            // Auto-hide alone still slides the taskbar up over the Dock.
+            win::taskbar::set_bar_hidden(true);
+        } else {
+            if let Some(orig) = j.taskbar_autohide.take() {
+                drop(j);
+                win::taskbar::set_autohide(orig);
+                state.save_journal();
+            }
+            if !win::taskbar::bar_shown() {
+                win::taskbar::set_bar_hidden(false);
+            }
         }
     }
 
@@ -265,6 +272,7 @@ pub fn restore_on_exit(app: &AppHandle) {
     if let Some(orig) = state.journal.lock().taskbar_autohide.take() {
         win::taskbar::set_autohide(orig);
     }
+    win::taskbar::set_bar_hidden(false);
     state.save_journal();
     stop_animated(app);
     let plate = state.dock_plate.lock().take();

@@ -156,7 +156,6 @@ fn fast_loop(app: AppHandle) {
 static WALL_PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn fullscreen_guard(app: &AppHandle, s: &glasswork_core::Settings) {
-    let state = app.state::<AppState>();
     let any_fs = win::fullscreen::fullscreen_monitor();
     let fs = if s.performance.hide_on_fullscreen { any_fs } else { None };
     // A maximized window hides the desktop (widgets, wallpaper) on its monitor.
@@ -169,7 +168,10 @@ fn fullscreen_guard(app: &AppHandle, s: &glasswork_core::Settings) {
             let _ = app.emit_to("wallpaper", "wallpaper-pause", pause);
         }
     }
-    let mut hidden = state.hidden_for_fullscreen.lock();
+    // Each overlay should be shown exactly when it is enabled and nothing
+    // covers it. Compare with what Windows actually shows and correct it, so
+    // an overlay can never stay stuck hidden (or shown) by an earlier race.
+    let mut changes: Vec<(&str, bool)> = Vec::new();
     for label in ["island", "dock", "widgets"] {
         let enabled = match label {
             "island" => s.island.enabled,
@@ -178,6 +180,7 @@ fn fullscreen_guard(app: &AppHandle, s: &glasswork_core::Settings) {
         };
         let g = GEOM.lock().get(label).copied();
         let Some(g) = g else { continue };
+        let Some(h) = app.get_webview_window(label).and_then(|w| overlay::hwnd(&w)) else { continue };
         let (cx, cy) = (g.x + g.w / 2, g.y + g.h / 2);
         let within = |r: windows::Win32::Foundation::RECT| cx >= r.left && cx < r.right && cy >= r.top && cy < r.bottom;
         let mut cover = fs.map(within).unwrap_or(false);
@@ -186,16 +189,19 @@ fn fullscreen_guard(app: &AppHandle, s: &glasswork_core::Settings) {
             // need not render.
             cover = cover || maxed.map(within).unwrap_or(false);
         }
-        let is_hidden = hidden.iter().any(|l| l == label);
-        if cover && enabled && !is_hidden {
-            hidden.push(label.into());
-            overlay::set_visible(app, label, false);
-        } else if !cover && is_hidden {
-            hidden.retain(|l| l != label);
-            if enabled {
-                overlay::set_visible(app, label, true);
-            }
+        let want = enabled && !cover;
+        if win::glass::is_shown(h) != want || g.visible != want {
+            changes.push((label, want));
         }
+    }
+    // No lock is held here: showing a window waits on the main thread.
+    for (label, want) in changes {
+        overlay::set_visible(app, label, want);
+    }
+    // Explorer re-shows the taskbar now and then (Start, display changes);
+    // hide it again while the Dock replaces it.
+    if s.dock.enabled && s.dock.hide_taskbar && win::taskbar::bar_shown() && !win::fullscreen::shell_ui_in_front() {
+        win::taskbar::set_bar_hidden(true);
     }
 }
 

@@ -30,3 +30,41 @@ pub fn set_autohide(on: bool) {
         SHAppBarMessage(ABM_SETSTATE, &mut d);
     }
 }
+
+/// Every taskbar window: the main one and those on other monitors.
+fn bars() -> Vec<windows::Win32::Foundation::HWND> {
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
+    let mut out = Vec::new();
+    unsafe {
+        if let Ok(h) = FindWindowW(windows::core::w!("Shell_TrayWnd"), PCWSTR::null()) {
+            out.push(h);
+        }
+        let mut after = None;
+        while let Ok(h) = FindWindowExW(None, after, windows::core::w!("Shell_SecondaryTrayWnd"), PCWSTR::null()) {
+            if h.is_invalid() {
+                break;
+            }
+            out.push(h);
+            after = Some(h);
+        }
+    }
+    out
+}
+
+/// True when any taskbar window is on screen.
+pub fn bar_shown() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+    bars().into_iter().any(|h| unsafe { IsWindowVisible(h).as_bool() })
+}
+
+/// Hides or shows the taskbar windows themselves. Used together with
+/// auto-hide, so the taskbar does not slide up over the Dock. Nothing is
+/// stored: restarting Explorer, or Glasswork quitting, brings it back.
+pub fn set_bar_hidden(hidden: bool) {
+    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_SHOWNA};
+    for h in bars() {
+        unsafe {
+            let _ = ShowWindow(h, if hidden { SW_HIDE } else { SW_SHOWNA });
+        }
+    }
+}

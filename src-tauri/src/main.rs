@@ -123,7 +123,6 @@ fn main() {
             paused_left: None,
         }),
         brightness: Mutex::new(None),
-        hidden_for_fullscreen: Mutex::new(Vec::new()),
         control_visible: AtomicBool::new(false),
         dock_plate: Mutex::new(None),
         quitting: AtomicBool::new(false),
@@ -133,8 +132,14 @@ fn main() {
     let recovered = loaded.recovered_from.is_some() || loaded.source == LoadSource::Backup;
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            overlay::show_dashboard(app, None);
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // `glasswork --quit` (used by the uninstaller) closes the running copy
+            // cleanly, putting the taskbar and the rest back.
+            if args.iter().any(|a| a == "--quit") {
+                quit(app);
+            } else {
+                overlay::show_dashboard(app, None);
+            }
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -217,6 +222,12 @@ fn main() {
         .setup(move |app| {
             let handle = app.handle().clone();
             let state = handle.state::<AppState>();
+            if std::env::args().any(|a| a == "--quit") {
+                // Nothing else is running: just undo what a crashed or
+                // force-closed copy may have left changed.
+                quit(&handle);
+                return Ok(());
+            }
 
             // Crash recovery: re-apply what the settings ask for, and put back
             // anything the journal says is still changed but no longer wanted.

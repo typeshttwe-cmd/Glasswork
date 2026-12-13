@@ -79,7 +79,6 @@ pub struct AppState {
     pub timer: Mutex<Timer>,
     pub brightness: Mutex<Option<BrightnessState>>,
     /// Windows the fullscreen guard hid (so it only re-shows those).
-    pub hidden_for_fullscreen: Mutex<Vec<String>>,
     pub control_visible: AtomicBool,
     pub dock_plate: Mutex<Option<isize>>,
     pub quitting: AtomicBool,

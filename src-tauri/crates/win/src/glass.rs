@@ -134,6 +134,17 @@ pub fn show_no_activate(hwnd: isize) {
     }
 }
 
+/// Hides a window at once (not queued behind other window messages).
+pub fn hide_now(hwnd: isize) {
+    unsafe {
+        let _ = ShowWindow(HWND(hwnd as *mut _), SW_HIDE);
+    }
+}
+
+pub fn is_shown(hwnd: isize) -> bool {
+    unsafe { IsWindowVisible(HWND(hwnd as *mut _)).as_bool() }
+}
+
 /// Hides a window from Alt+Tab and the taskbar.
 pub fn set_tool_window(hwnd: isize) {
     let s = ex_style(hwnd);

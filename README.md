@@ -2,7 +2,7 @@
 
 A macOS-inspired desktop for Windows 11: a Dynamic Island, a magnifying Dock, Liquid Glass desktop widgets, a Control Center, Spotlight search and animated wallpapers, all configured from one dashboard.
 
-Glasswork is written in Rust on [Tauri 2](https://tauri.app). Every system feature (media, volume, brightness, Wi-Fi, windows, icons, wallpaper, metrics) is read and controlled through Windows APIs in Rust; the web layer only draws. It does not patch Explorer or replace the taskbar, and every change it makes to Windows is recorded first and undone when it quits.
+Glasswork is written in Rust on [Tauri 2](https://tauri.app). Every system feature (media, volume, brightness, Wi-Fi, windows, icons, wallpaper, metrics) is read and controlled through Windows APIs in Rust; the web layer only draws. It does not patch Explorer or replace system files, and every change it makes to Windows is recorded first and undone when it quits.
 
 > Glasswork is built for Windows 11. It runs per user and needs no administrator rights.
 
@@ -14,7 +14,7 @@ Glasswork is written in Rust on [Tauri 2](https://tauri.app). Every system featu
 
 Windows SmartScreen may warn that the installer is from an unknown publisher, because it is not code-signed. Choose **More info › Run anyway** if you trust the download.
 
-**Uninstall:** Settings › Apps › Installed apps › Glasswork › Uninstall. Quit Glasswork first so it can restore the taskbar, wallpaper and cursors it changed. Your settings stay in `%APPDATA%\Glasswork` unless you delete that folder.
+**Uninstall:** Settings › Apps › Installed apps › Glasswork › Uninstall. The uninstaller first closes Glasswork cleanly, which brings the taskbar back and restores what it changed. Your settings stay in `%APPDATA%\Glasswork` unless you delete that folder.
 
 ## Using it
 
@@ -42,7 +42,7 @@ Hover (or click) to expand it; tabs in the expanded island switch between media,
 - Click a pinned app to open it, or to focus or minimize its window; with several windows it cycles through them. Apps that are open but not pinned appear after the separator.
 - **Right-click** an icon for its window list, New Window, Show in Explorer, Keep in Dock, Remove, and Quit.
 - **Drag** to reorder, drag an icon out to remove it, and drop files, folders or shortcuts onto the Dock to pin them.
-- Bottom, left or right; icon size, transparency, five styles, auto-hide, and an option to auto-hide the Windows taskbar.
+- Bottom, left or right; icon size, transparency, five styles and auto-hide. While the Dock is on, the Windows taskbar is hidden (turn off "Hide the Windows taskbar" in Dashboard › Dock to keep it).
 - Folders, a Recycle Bin that shows when it is full (right-click › Empty), a Spotlight button, and separators.
 
 ### Desktop widgets
@@ -97,7 +97,7 @@ Extensions cannot run code inside Glasswork.
 
 | Setting | When | Undo |
 | --- | --- | --- |
-| Taskbar auto-hide | Dock › "Auto-hide the Windows taskbar" | Original state recorded first; restored when you turn it off or quit. |
+| Taskbar | Dock › "Hide the Windows taskbar" (on by default) | Turns on the taskbar's own auto-hide (original state recorded first) and hides the taskbar window. Both come back when you turn it off, turn the Dock off, or quit; after a crash, the next start (or `glasswork.exe --quit`) restores them. Restarting Explorer or signing out also shows the taskbar. |
 | Desktop wallpaper | Wallpapers › Picture | Original path recorded; restored when you switch back to Windows mode. |
 | Animated wallpaper | Wallpapers › Animated | A window inside the desktop layer; removed when you quit. Nothing on disk changes. |
 | Cursors | Appearance › Cursors | Original cursor scheme recorded; restored when you clear it or quit. |

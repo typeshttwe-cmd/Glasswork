@@ -115,7 +115,7 @@
 
 <Group
   title="Hiding"
-  note="Hiding the Windows taskbar uses its own auto-hide setting, which Glasswork records first and restores when you turn this off or quit (also after a crash, on next start)."
+  note="Glasswork turns on the taskbar's own auto-hide setting (recorded first) and hides the taskbar while the Dock runs. Both come back when you turn this off or quit; after a crash, the next start restores them, and signing out or restarting Explorer also shows the taskbar again."
 >
   <Row label="Automatically hide and show the Dock" disabled={!d.dock.enabled}>
     <Toggle bind:value={d.dock.autohide} />
@@ -123,7 +123,7 @@
   <Row label="Show delay" disabled={!d.dock.enabled || !d.dock.autohide}>
     <Slider bind:value={d.dock.autohideDelayMs} min={0} max={1000} step={50} format={(v) => `${v} ms`} />
   </Row>
-  <Row label="Auto-hide the Windows taskbar" desc="Gives the Dock the bottom of the screen.">
+  <Row label="Hide the Windows taskbar" desc="The Dock takes its place at the bottom of the screen.">
     <Toggle bind:value={d.dock.hideTaskbar} />
   </Row>
 </Group>

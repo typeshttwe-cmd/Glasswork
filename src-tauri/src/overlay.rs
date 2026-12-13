@@ -142,6 +142,8 @@ pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
             other => other,
         })
         .visible(false)
+        // Creating a hidden window must not take focus from the app in use.
+        .focused(label == "dashboard")
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -234,7 +236,14 @@ pub fn set_visible(app: &AppHandle, label: &str, visible: bool) {
                 }
             }
         } else {
-            let _ = w.hide();
+            // Hide the same direct way as showing: a queued hide could land
+            // after a later show and leave the overlay stuck hidden.
+            match hwnd(&w) {
+                Some(h) => glass::hide_now(h),
+                None => {
+                    let _ = w.hide();
+                }
+            }
         }
     }
     if let Some(g) = GEOM.lock().get_mut(label) {
@@ -272,14 +281,8 @@ pub fn layout(app: &AppHandle) {
         })
         .unwrap_or(false)
     };
-    let defer = |label: &str| {
-        set_visible(app, label, false);
-        let state = app.state::<AppState>();
-        let mut hidden = state.hidden_for_fullscreen.lock();
-        if !hidden.iter().any(|l| l == label) {
-            hidden.push(label.to_string());
-        }
-    };
+    // The fullscreen guard shows it again once the fullscreen app ends.
+    let defer = |label: &str| set_visible(app, label, false);
 
     // Island: top center.
     if s.island.enabled {

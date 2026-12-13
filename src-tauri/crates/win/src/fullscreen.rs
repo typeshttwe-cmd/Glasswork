@@ -81,3 +81,20 @@ pub fn foreground_maximized() -> Option<RECT> {
             .then_some(mi.rcMonitor)
     }
 }
+
+/// True while the Start menu, Search, or the taskbar itself has focus.
+pub fn shell_ui_in_front() -> bool {
+    unsafe {
+        let fg: HWND = GetForegroundWindow();
+        if fg.is_invalid() {
+            return false;
+        }
+        let mut cls = [0u16; 64];
+        let n = GetClassNameW(fg, &mut cls);
+        let cls = String::from_utf16_lossy(&cls[..n.max(0) as usize]);
+        matches!(
+            cls.as_str(),
+            "Windows.UI.Core.CoreWindow" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "XamlExplorerHostIslandWindow"
+        )
+    }
+}
