@@ -859,6 +859,101 @@ pub fn wallpaper_info() -> Value {
         .collect::<Vec<_>>())
 }
 
+// ------------------------------------------------------------ widget studio
+
+use glasswork_core::studio::{self, StudioWidget};
+
+fn studio_dir(app: &AppHandle) -> std::path::PathBuf {
+    app.state::<AppState>().data_dir.join("widgets")
+}
+
+/// Custom and installed widgets (validated again on every read), plus the
+/// built-in examples. Each entry carries the permissions it needs.
+#[tauri::command(async)]
+pub fn studio_list(app: AppHandle) -> Vec<Value> {
+    let mut out: Vec<StudioWidget> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(studio_dir(&app)) {
+        for e in rd.flatten() {
+            if e.path().extension().and_then(|x| x.to_str()) != Some("json") {
+                continue;
+            }
+            if let Ok(w) = std::fs::read_to_string(e.path())
+                .map_err(|e| e.to_string())
+                .and_then(|t| studio::parse(&t))
+            {
+                out.push(w);
+            }
+        }
+    }
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    let mut v: Vec<Value> = out
+        .iter()
+        .map(|w| json!({"widget": w, "permissions": studio::permissions(w), "builtin": false}))
+        .collect();
+    for w in studio::samples() {
+        if !out.iter().any(|o| o.id == w.id) {
+            v.push(json!({"permissions": studio::permissions(&w), "widget": w, "builtin": true}));
+        }
+    }
+    v
+}
+
+#[tauri::command(async)]
+pub fn studio_save(app: AppHandle, widget: StudioWidget) -> R<StudioWidget> {
+    let w = studio::validate(widget)?;
+    let dir = studio_dir(&app);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(&w).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(format!("{}.json", w.id)), text).map_err(|e| e.to_string())?;
+    let _ = app.emit("studio-changed", &w.id);
+    Ok(w)
+}
+
+#[tauri::command(async)]
+pub fn studio_delete(app: AppHandle, id: String) -> R<()> {
+    let id = studio::slug(&id);
+    let _ = std::fs::remove_file(studio_dir(&app).join(format!("{id}.json")));
+    let _ = app.emit("studio-changed", &id);
+    Ok(())
+}
+
+/// Reads a shared widget file and returns it with its permissions, without
+/// installing it, so the user can review what it shows first.
+#[tauri::command(async)]
+pub fn studio_open_file() -> R<Option<Value>> {
+    let Some(path) = rfd::FileDialog::new()
+        .add_filter("Glasswork widget", &["json", "gwidget"])
+        .pick_file()
+    else {
+        return Ok(None);
+    };
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let mut w = studio::parse(&text)?;
+    w.community = true;
+    Ok(Some(
+        json!({"widget": w, "permissions": studio::permissions(&w)}),
+    ))
+}
+
+#[tauri::command(async)]
+pub fn studio_export(widget: StudioWidget) -> R<bool> {
+    let w = studio::validate(widget)?;
+    let Some(path) = rfd::FileDialog::new()
+        .set_file_name(format!("{}.gwidget", w.id))
+        .add_filter("Glasswork widget", &["gwidget", "json"])
+        .save_file()
+    else {
+        return Ok(false);
+    };
+    let text = serde_json::to_string_pretty(&StudioWidget {
+        community: false,
+        ..w
+    })
+    .map_err(|e| e.to_string())?;
+    std::fs::write(path, text).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 // ---------------------------------------------------------------- profiles
 
 #[tauri::command]
@@ -1010,6 +1105,13 @@ pub fn spotlight_run(app: AppHandle, index: usize, alt: bool) -> R<String> {
         }
     }
     r
+}
+
+/// Copies text (Snippets widget).
+#[tauri::command(async)]
+pub fn clipboard_set(text: String) -> R<()> {
+    win::com_init_mta();
+    set_clipboard(&text)
 }
 
 pub fn set_clipboard(text: &str) -> R<()> {

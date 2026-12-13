@@ -1,51 +1,39 @@
 <script lang="ts">
+  // Renders one widget face: looks the kind up in the registry and loads its
+  // component on demand, so only the widgets in use are ever loaded.
+  import type { Component } from "svelte";
   import type { WidgetInstance } from "../lib/api";
-  import Clock from "./kinds/Clock.svelte";
-  import Calendar from "./kinds/Calendar.svelte";
-  import Weather from "./kinds/Weather.svelte";
-  import System from "./kinds/System.svelte";
-  import Gauge from "./kinds/Gauge.svelte";
-  import Network from "./kinds/Network.svelte";
-  import Media from "./kinds/Media.svelte";
-  import Battery from "./kinds/Battery.svelte";
-  import Notes from "./kinds/Notes.svelte";
-  import Todo from "./kinds/Todo.svelte";
-  import Custom from "./kinds/Custom.svelte";
-  import Disk from "./kinds/Disk.svelte";
-  import SysInfo from "./kinds/SysInfo.svelte";
+  import { loadComponent } from "./registry";
 
   let { w, width, height, setConfig }: { w: WidgetInstance; width: number; height: number; setConfig: (id: string, patch: Record<string, any>) => void } = $props();
   const cfg = $derived(w.config ?? {});
   const save = (patch: Record<string, any>) => setConfig(w.id, patch);
+  let Comp = $state<Component<any> | null>(null);
+  let missing = $state(false);
+  $effect(() => {
+    const kind = w.kind;
+    missing = false;
+    loadComponent(kind).then((c) => {
+      if (kind !== w.kind) return;
+      Comp = c;
+      missing = !c;
+    });
+  });
+  const FONTS: Record<string, string> = {
+    rounded: '"Segoe UI Variable Display", "Nunito", "Segoe UI", sans-serif',
+    serif: 'Georgia, "Times New Roman", serif',
+    mono: "var(--mono)",
+    condensed: '"Bahnschrift Condensed", "Arial Narrow", sans-serif',
+  };
+  const st = $derived(w.style);
+  const font = $derived(st?.font ? FONTS[st.font] : "");
 </script>
 
-<div class="body">
-  {#if w.kind === "clock"}
-    <Clock {cfg} {width} {height} />
-  {:else if w.kind === "calendar"}
-    <Calendar {width} {height} />
-  {:else if w.kind === "weather"}
-    <Weather {width} {height} />
-  {:else if w.kind === "system"}
-    <System {cfg} {width} {height} />
-  {:else if w.kind === "cpu" || w.kind === "gpu" || w.kind === "memory"}
-    <Gauge kind={w.kind} {cfg} {width} {height} />
-  {:else if w.kind === "network"}
-    <Network {cfg} {width} {height} />
-  {:else if w.kind === "media"}
-    <Media {width} {height} />
-  {:else if w.kind === "battery"}
-    <Battery {width} {height} />
-  {:else if w.kind === "notes"}
-    <Notes {cfg} {save} />
-  {:else if w.kind === "todo"}
-    <Todo {cfg} {save} />
-  {:else if w.kind === "disk"}
-    <Disk {width} {height} />
-  {:else if w.kind === "sysinfo"}
-    <SysInfo {width} {height} />
-  {:else}
-    <Custom {cfg} />
+<div class="body" style:font-family={font || undefined} style:--w-font={font || undefined} style:--accent={st?.accent || undefined}>
+  {#if Comp}
+    <Comp {w} kind={w.kind} {cfg} {save} {width} {height} variant={st?.variant ?? ""} animate={st?.animate ?? true} />
+  {:else if missing}
+    <div class="missing">Unknown widget “{w.kind}”</div>
   {/if}
 </div>
 
@@ -56,6 +44,7 @@
     width: 100%;
     height: 100%;
     font-size: calc(13px * var(--font-scale));
+    border-radius: inherit;
   }
   .body :global(.wlabel) {
     font-size: 11px;
@@ -63,5 +52,14 @@
     letter-spacing: 0.02em;
     text-transform: uppercase;
     color: var(--text-2);
+  }
+  .missing {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    padding: 14px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-3);
   }
 </style>

@@ -35,6 +35,8 @@ src-tauri/src           The app.
 | `apply.rs` | Applies settings: geometry, glass, global shortcuts (one table, `hotkey_table`, used for registration and dispatch), and the Windows-side changes (taskbar, startup entry, wallpaper, cursors) with the restore journal. `restore_on_exit`. |
 | `dock.rs`, `spotlight.rs`, `stage.rs`, `notices.rs` | Feature logic for the Dock, Spotlight, Stage Manager (snap geometry, window groups) and the notification history. |
 | `extensions_rt.rs` | Loads extension manifests, checks approval fingerprints, runs approved island modules without a window. |
+| `audio.rs` | Owns the WASAPI capture thread (`win::capture`) and turns samples into spectrum frames (`core::spectrum`). Runs only while at least one visible page listens. |
+| `widgetdata.rs` | Data for widgets that is read on request: games (Steam/Epic manifests), photos, lyrics (opt-in), reminders delivery, gaming sessions. |
 | `commands.rs` | The typed command surface the pages call. |
 | `state.rs` | `AppState`: settings, store, journal, runtime state. |
 
@@ -54,7 +56,12 @@ src-tauri/src           The app.
 2. **Never patch or inject.** Only documented, reversible APIs: AppBar registration, `ABM_SETSTATE`, `ShowWindow` on the taskbar, `SetWindowPos` on other apps' windows (only when the user asks), registry values under HKCU.
 3. **Step aside for games.** Overlays hide for exclusive or borderless fullscreen apps and come back afterwards.
 4. **Consent for programs.** Extensions that can start a program need explicit approval, pinned to the file's contents. Theme files can only change look-related keys.
-5. **Private by default.** Clipboard history is off by default, memory only, and skips content marked private. Nothing is sent anywhere except the weather lookup (Open-Meteo, city only).
+5. **Private by default.** Clipboard history is off by default, memory only, and skips content marked private. Nothing is sent anywhere except the weather and air-quality lookups (Open-Meteo, city coordinates only), the Ping widget's echo to the host you choose, and lyrics lookups (LRCLIB, artist and title) when you turn them on.
+6. **Widgets are data.** Studio and shared widgets are declarative JSON validated in Rust (`core::studio`): no scripts, no network, local images only.
+
+## Widgets
+
+One transparent window (`widgets.html`) hosts every desktop widget; there is no process or window per widget. `src/widgets/registry.ts` describes each kind (sizes, options, variants, data access, limits) and lazily loads its component, so only kinds on the desktop are loaded. Widgets that show the same data share one store (`shared.svelte.ts`: clock tick, weather, GPU, ping, album color, studio list; `lib/audio.svelte.ts` for audio frames), and the Rust services push changes as events. Stacks, styles, favorites, profiles and visibility are stored in `settings.json` and changed through commands (`widget_stack`, `widget_style`, `profile_apply`, …), so every change is validated and saved by Rust.
 
 ## Pages
 

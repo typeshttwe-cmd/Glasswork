@@ -12,6 +12,7 @@ pub mod profiles;
 pub mod settings;
 pub mod spectrum;
 pub mod store;
+pub mod studio;
 pub mod themes;
 pub mod units;
 

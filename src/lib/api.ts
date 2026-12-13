@@ -18,6 +18,19 @@ export type DockItem = {
   customIcon?: string | null;
 };
 
+export type WidgetStyle = {
+  material: "" | "liquid" | "acrylic" | "mica" | "solid" | "clear";
+  tint: string;
+  accent: string;
+  opacity: number | null;
+  blur: number | null;
+  radius: number | null;
+  font: "" | "rounded" | "serif" | "mono" | "condensed";
+  appearance: "" | "light" | "dark";
+  variant: string;
+  animate: boolean;
+};
+
 export type WidgetInstance = {
   id: string;
   kind: string;
@@ -26,7 +39,78 @@ export type WidgetInstance = {
   w: number;
   h: number;
   config: any;
+  style?: WidgetStyle;
+  hidden?: boolean;
+  /** Other widgets stacked under this one. */
+  stack?: WidgetInstance[];
+  /** Showing face: 0 = this widget, n = stack[n-1]. */
+  active?: number;
 };
+
+export type VisualizerScene = "bars" | "radial" | "orbit" | "wave" | "aurora" | "nebula" | "crystal" | "matrix" | "phosphor" | "liquid" | "geometry";
+export type VisualizerSettings = {
+  scene: VisualizerScene;
+  palette: "album" | "accent" | "sunset" | "ocean" | "mono" | "neon" | "custom";
+  colors: string[];
+  sensitivity: number;
+  speed: number;
+  smoothing: number;
+  source: "system" | "mic";
+  background: "transparent" | "glass" | "dark" | "album";
+  glow: boolean;
+  mirror: boolean;
+  opacity: number;
+};
+
+export type DesktopProfile = {
+  name: string;
+  icon: string;
+  widgets: WidgetInstance[];
+  widgetOpacity: number;
+  wallpaper: Settings["wallpaper"];
+  appearance: Settings["appearance"];
+  island: Settings["island"];
+  dock: Settings["dock"];
+  visualizer: VisualizerSettings;
+};
+
+export type StudioElement = {
+  type: "text" | "value" | "bar" | "ring" | "graph" | "image" | "art" | "shape" | "icon";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text: string;
+  bind: string;
+  color: string;
+  background: string;
+  size: number;
+  weight: number;
+  align: "left" | "center" | "right";
+  shape: string;
+  radius: number;
+  opacity: number;
+  animation: "" | "pulse" | "spin" | "float" | "glow";
+};
+export type StudioWidget = {
+  format: number;
+  id: string;
+  name: string;
+  description: string;
+  author: string;
+  version: string;
+  width: number;
+  height: number;
+  background: string;
+  font: string;
+  style: string;
+  elements: StudioElement[];
+  community: boolean;
+};
+export type StudioEntry = { widget: StudioWidget; permissions: string[]; builtin: boolean };
+
+/** One analyzed audio frame from Rust (bytes 0..255). */
+export type AudioFrame = { b: number[]; w: number[]; l: number; lo: number; mid: number; hi: number; beat: boolean };
 
 export type Material = "liquid" | "acrylic" | "mica" | "solid";
 export type LaunchFolder = { id: string; name: string; apps: string[] };
@@ -119,6 +203,8 @@ export type Settings = {
     items: WidgetInstance[];
     profiles: { name: string; items: WidgetInstance[] }[];
     opacity: number;
+    favorites: string[];
+    recent: string[];
   };
   wallpaper: {
     mode: "unmanaged" | "static" | "animated";
@@ -194,6 +280,9 @@ export type Settings = {
     groups: WindowGroup[];
     minimizeOthers: boolean;
   };
+  visualizer: VisualizerSettings;
+  profiles: DesktopProfile[];
+  activeProfile: string;
 };
 
 export type MediaInfo = {

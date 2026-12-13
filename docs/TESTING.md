@@ -29,6 +29,16 @@ Run the debug build on a **separate, never-shown Win32 desktop** with a throwawa
 - Window state is read with `EnumDesktopWindows` on the test desktop: visibility, rectangles, extended styles.
 - The run ends with `glasswork.exe --quit`, sent on the same desktop.
 
+### Checked this way for 2.1
+| Area | Result |
+| --- | --- |
+| Sensors | `gpu_sensors` read the real GPU (temperature, limit, power, VRAM); `disks_info` both NVMe drives' model and temperature; `ping_host` 4–5 ms. No admin rights. |
+| Games | `games_list` found the installed Steam games with their covers. |
+| Stacks | `widget_add` ×2 → `widget_stack` → member styled with `widget_style` → `widget_unstack` returns it to the desktop. Drag-onto-stack, face switching and the inspector were also checked in the browser preview. |
+| Profiles | `profile_save` → `profile_apply` Gaming template → back to the saved profile restores all widgets. Every kind the templates use exists in the registry. |
+| Studio | Saving a valid widget works; remote images, `..` paths, non-image files and bad colors are refused. |
+| Audio | With a visualizer on screen, spectrum frames arrive every 33 ms from the loopback capture; no error. |
+
 ### Checked this way for 2.0
 | Area | Result |
 | --- | --- |

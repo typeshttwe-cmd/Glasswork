@@ -1,19 +1,11 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { tick } from "../shared.svelte";
 
-  let { cfg, width, height }: { cfg: any; width: number; height: number } = $props();
-  let now = $state(new Date());
-
-  onMount(() => {
-    // Tick on the second boundary so the hand never drifts against the system clock.
-    let t: ReturnType<typeof setTimeout>;
-    const loop = () => {
-      now = new Date();
-      t = setTimeout(loop, 1000 - (Date.now() % 1000) + 5);
-    };
-    loop();
-    return () => clearTimeout(t);
-  });
+  let { cfg, width, height, variant = "" }: { cfg: any; width: number; height: number; variant?: string } = $props();
+  // One shared tick on the second boundary for every clock.
+  const now = $derived(tick.now);
+  const showSec = $derived(cfg.seconds ?? true);
+  const nums = $derived(variant === "numerals" ? [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] : variant === "minimal" || variant === "orbit" ? [] : [12, 3, 6, 9]);
 
   const size = $derived(Math.min(width, height) - 20);
   const sec = $derived(now.getSeconds());
@@ -32,31 +24,41 @@
     <div class="date">{date}</div>
   </div>
 {:else}
-  <div class="wrap">
+  <div class="wrap v-{variant || 'classic'}">
     <svg width={size} height={size} viewBox="0 0 200 200">
       <circle cx="100" cy="100" r="96" class="face" />
-      {#each Array(60) as _, i}
-        {@const major = i % 5 === 0}
+      {#if variant === "orbit"}
+        <circle cx="100" cy="100" r="80" class="orbit-track" />
+        <circle cx={100 + Math.sin((min / 60) * Math.PI * 2) * 80} cy={100 - Math.cos((min / 60) * Math.PI * 2) * 80} r="9" class="orbit-min" />
+        <circle cx={100 + Math.sin((hr / 12) * Math.PI * 2) * 50} cy={100 - Math.cos((hr / 12) * Math.PI * 2) * 50} r="13" class="orbit-hr" />
+        <text x="100" y="108" class="num orbit-t">{time}</text>
+      {/if}
+      {#each variant === "orbit" ? [] : Array(variant === "minimal" ? 12 : 60) as _, i}
+        {@const major = variant === "minimal" || i % 5 === 0}
         <line
           x1="100"
           y1={major ? 12 : 10}
           x2="100"
           y2={major ? 24 : 16}
-          transform="rotate({i * 6} 100 100)"
+          transform="rotate({i * (variant === "minimal" ? 30 : 6)} 100 100)"
           class={major ? "tick major" : "tick"}
         />
       {/each}
-      {#each [12, 3, 6, 9] as n, i}
-        {@const a = (i * Math.PI) / 2}
+      {#each nums as n}
+        {@const a = ((n % 12) / 12) * Math.PI * 2}
         <text x={100 + Math.sin(a) * 63} y={100 - Math.cos(a) * 63 + 9} class="num">{n}</text>
       {/each}
+      {#if variant !== "orbit"}
       <line x1="100" y1="110" x2="100" y2="54" class="hand hour" transform="rotate({hr * 30} 100 100)" />
       <line x1="100" y1="112" x2="100" y2="30" class="hand minute" transform="rotate({min * 6} 100 100)" />
-      <g class="second" style="transform: rotate({sec * 6}deg)">
-        <line x1="100" y1="122" x2="100" y2="22" />
-        <circle cx="100" cy="100" r="4.2" />
-      </g>
+      {#if showSec}
+        <g class="second" style="transform: rotate({sec * 6}deg)">
+          <line x1="100" y1="122" x2="100" y2="22" />
+          <circle cx="100" cy="100" r="4.2" />
+        </g>
+      {/if}
       <circle cx="100" cy="100" r="1.6" fill="var(--glass-bg, #fff)" />
+      {/if}
     </svg>
   </div>
 {/if}
@@ -108,6 +110,42 @@
   }
   .second circle {
     fill: var(--accent);
+  }
+  .v-numerals .num {
+    font-size: 17px;
+  }
+  .orbit-track {
+    fill: none;
+    stroke: var(--fill-3);
+    stroke-width: 2;
+    stroke-dasharray: 2 6;
+  }
+  .orbit-min {
+    fill: var(--accent);
+  }
+  .orbit-hr {
+    fill: var(--text);
+  }
+  .orbit-t {
+    font-size: 26px;
+  }
+  .v-neon .face {
+    fill: #07070c;
+    stroke: var(--accent);
+    stroke-width: 2;
+    filter: drop-shadow(0 0 6px var(--accent));
+  }
+  .v-neon .tick,
+  .v-neon .tick.major,
+  .v-neon .hand {
+    stroke: var(--accent);
+    filter: drop-shadow(0 0 3px var(--accent));
+  }
+  .v-neon .num {
+    fill: var(--accent);
+  }
+  .v-neon .second line {
+    stroke: #fff;
   }
   .digital {
     display: flex;

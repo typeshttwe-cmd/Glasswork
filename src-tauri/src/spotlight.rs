@@ -21,6 +21,7 @@ pub enum Action {
     Copy { text: String },
     Builtin { name: String },
     Timer { secs: u64, label: String },
+    Profile { name: String },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -567,6 +568,36 @@ pub fn search(app: &AppHandle, query: &str) -> Vec<Item> {
             });
         }
     }
+    // Desktop profiles: switch layouts by name.
+    for p in &s.profiles {
+        if p.name == s.active_profile {
+            continue;
+        }
+        if let Some(sc) = best_score(
+            q,
+            &[
+                &p.name,
+                &format!("profile {}", p.name),
+                "desktop profile switch",
+            ],
+        ) {
+            items.push(Item {
+                kind: "action".into(),
+                title: format!("Switch to {}", p.name),
+                subtitle: "Desktop profile".into(),
+                icon: format!(
+                    "glyph:{}",
+                    if p.icon.is_empty() { "layers" } else { &p.icon }
+                ),
+                action: Action::Profile {
+                    name: p.name.clone(),
+                },
+                reveal: None,
+                confirm: false,
+                score: sc + 120,
+            });
+        }
+    }
     for (title, uri, kw) in SETTINGS_PAGES {
         if let Some(sc) = best_score(q, &[title, kw]) {
             items.push(Item {
@@ -767,6 +798,10 @@ pub fn run(app: &AppHandle, index: usize, alt: bool) -> Result<String, String> {
         Action::Builtin { name } => {
             record_usage(app, name);
             crate::commands::run_builtin(app, name)
+        }
+        Action::Profile { name } => {
+            crate::commands::profile_apply(app.clone(), name.clone(), None)?;
+            Ok("profile".into())
         }
     }
 }

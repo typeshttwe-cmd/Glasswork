@@ -159,7 +159,21 @@
         "y": 80.0,
         "w": 170.0,
         "h": 170.0,
-        "config": null
+        "config": null,
+        "style": {
+          "material": "",
+          "tint": "",
+          "accent": "",
+          "opacity": null,
+          "blur": null,
+          "radius": null,
+          "font": "",
+          "appearance": "",
+          "variant": "",
+          "animate": true
+        },
+        "hidden": false,
+        "active": 0
       },
       {
         "id": "calendar",
@@ -168,7 +182,21 @@
         "y": 80.0,
         "w": 170.0,
         "h": 170.0,
-        "config": null
+        "config": null,
+        "style": {
+          "material": "",
+          "tint": "",
+          "accent": "",
+          "opacity": null,
+          "blur": null,
+          "radius": null,
+          "font": "",
+          "appearance": "",
+          "variant": "",
+          "animate": true
+        },
+        "hidden": false,
+        "active": 0
       },
       {
         "id": "weather",
@@ -177,7 +205,21 @@
         "y": 266.0,
         "w": 356.0,
         "h": 170.0,
-        "config": null
+        "config": null,
+        "style": {
+          "material": "",
+          "tint": "",
+          "accent": "",
+          "opacity": null,
+          "blur": null,
+          "radius": null,
+          "font": "",
+          "appearance": "",
+          "variant": "",
+          "animate": true
+        },
+        "hidden": false,
+        "active": 0
       },
       {
         "id": "system",
@@ -186,7 +228,21 @@
         "y": 452.0,
         "w": 356.0,
         "h": 170.0,
-        "config": null
+        "config": null,
+        "style": {
+          "material": "",
+          "tint": "",
+          "accent": "",
+          "opacity": null,
+          "blur": null,
+          "radius": null,
+          "font": "",
+          "appearance": "",
+          "variant": "",
+          "animate": true
+        },
+        "hidden": false,
+        "active": 0
       },
       {
         "id": "todo",
@@ -195,11 +251,27 @@
         "y": 80.0,
         "w": 220.0,
         "h": 356.0,
-        "config": null
+        "config": null,
+        "style": {
+          "material": "",
+          "tint": "",
+          "accent": "",
+          "opacity": null,
+          "blur": null,
+          "radius": null,
+          "font": "",
+          "appearance": "",
+          "variant": "",
+          "animate": true
+        },
+        "hidden": false,
+        "active": 0
       }
     ],
     "profiles": [],
-    "opacity": 0.34
+    "opacity": 0.34,
+    "favorites": [],
+    "recent": []
   },
   "wallpaper": {
     "mode": "unmanaged",
@@ -321,5 +393,23 @@
     "gap": 8.0,
     "groups": [],
     "minimizeOthers": true
-  }
+  },
+  "visualizer": {
+    "scene": "bars",
+    "palette": "album",
+    "colors": [
+      "#0a84ff",
+      "#bf5af2"
+    ],
+    "sensitivity": 1.0,
+    "speed": 1.0,
+    "smoothing": 0.6,
+    "source": "system",
+    "background": "transparent",
+    "glow": true,
+    "mirror": false,
+    "opacity": 1.0
+  },
+  "profiles": [],
+  "activeProfile": ""
 }

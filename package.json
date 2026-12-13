@@ -1,7 +1,7 @@
 {
   "name": "glasswork",
   "private": true,
-  "version": "2.0.1",
+  "version": "2.1.0",
   "type": "module",
   "description": "Glasswork: a macOS-inspired desktop suite for Windows 11 (Rust + Tauri 2)",
   "scripts": {

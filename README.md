@@ -1,8 +1,8 @@
 # Glasswork
 
-A macOS-inspired desktop for Windows 11: a menu bar, a Dynamic Island, a magnifying Dock with stacks, Launchpad, a Notification Center, Stage Manager window groups, Liquid Glass desktop widgets, a Control Center, Spotlight search and animated wallpapers, all configured from one dashboard.
+A macOS-inspired desktop for Windows 11: a menu bar, a Dynamic Island, a magnifying Dock with stacks, Launchpad, a Notification Center, Stage Manager window groups, about 60 Liquid Glass desktop widgets with stacks, a music visualizer, desktop profiles, a Control Center, Spotlight search and animated wallpapers, all configured from one dashboard.
 
-**What's new in 2.0:** see [CHANGELOG.md](CHANGELOG.md). Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Installing and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md). How it is tested: [docs/TESTING.md](docs/TESTING.md).
+**What's new in 2.1:** see [CHANGELOG.md](CHANGELOG.md). Making your own widgets: [docs/WIDGET_SDK.md](docs/WIDGET_SDK.md). Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Installing and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md). How it is tested: [docs/TESTING.md](docs/TESTING.md).
 
 Glasswork is written in Rust on [Tauri 2](https://tauri.app). Every system feature (media, volume, brightness, Wi-Fi, windows, icons, wallpaper, metrics) is read and controlled through Windows APIs in Rust; the web layer only draws. It does not patch Explorer or replace system files, and every change it makes to Windows is recorded first and undone when it quits.
 
@@ -68,9 +68,34 @@ Hover (or click) to expand it; tabs in the expanded island switch between media,
 - **Icon packs**: a folder of PNG/ICO files named after apps replaces their icons. **Layouts**: save the Dock's items as a named layout and switch between layouts.
 
 ### Desktop widgets
-Clock (analog or digital), Calendar, Weather, System, CPU, GPU, Memory, Network, Storage, About This PC, Now Playing, Battery, Notes, Reminders and a custom Shortcuts widget. Save the arrangement as a layout and switch layouts from the dashboard; card opacity is adjustable. Each sits on the desktop as frosted glass over your actual wallpaper. Drag to move (with grid snapping), drag the corner to resize, right-click for options. Add or remove them from Dashboard › Widgets.
+About 60 widgets in eight groups, all fed by real data:
 
-Weather comes from [Open-Meteo](https://open-meteo.com) (no account or key); pick your city in Dashboard › Widgets.
+| Group | Widgets |
+| --- | --- |
+| Time & Date | Clock (classic, minimal, numerals, orbit, neon), Flip Clock, World Clock, Calendar, Month, Agenda, Countdown, Stopwatch, Focus Timer (Pomodoro, turns on Focus) |
+| Music | Now Playing, Music Player, Album Art, Lyrics (opt-in), Visualizer and its scenes, Music Scene, Pulse Art |
+| System | System, CPU, GPU, GPU Sensors, Memory, Storage, Drive Health, Network Speed, Network Traffic, Battery, Uptime, About This PC |
+| Weather | Weather, Temperature, Hourly Forecast, Week Forecast, Air Quality, Sunrise & Sunset |
+| Productivity | Notes, Sticky Note, To-Do, Reminders, Daily Goals, Habit Tracker, Task Progress, Shortcuts, Snippets |
+| Personalization | Photo Frame, Quote, Text, Wallpaper, Glass Panel, Color, Glance |
+| Gaming | Game Launcher (Steam and Epic), Gaming Monitor, Ping, Session Timer |
+| Creative | Snow Globe, Liquid, Particles, Watch Face, and your own Studio widgets |
+
+- **Gallery** (Dashboard › Widgets): search, categories, Favorites, Recent, On Desktop and Custom & Shared, each with a live preview. Pick a size (Small, Medium, Large, Extra Large) and add.
+- **Edit any widget** (right-click › Edit): size, options, face variant, material (Liquid, Frosted, Tinted, Solid, Clear), opacity, blur, corners, accent, tint, font, light/dark and animations.
+- **Stacks**: drop a widget onto the middle of another to stack them. Switch with the dots or the scroll wheel; reorder or take widgets out from the right-click menu.
+- Drag to move (with grid snapping), drag the corner to resize. Each sits on the desktop as frosted glass over your actual wallpaper.
+
+Weather, air quality and sunrise/sunset come from [Open-Meteo](https://open-meteo.com) (no account or key); pick your city in Dashboard › Widgets. GPU and drive temperatures are read without administrator rights. In-game FPS is not shown, because it needs administrator-level tracing.
+
+### Music Visualizer
+Dashboard › Visualizer: 11 original scenes (Spectrum, Halo, Orbit, Waveform, Aurora, Nebula, Crystal, Dot Matrix, Phosphor, Liquid, Geometry) drawn from what Windows is playing, or from a microphone. Colors follow the album art, the accent or a palette of your own; sensitivity, speed, smoothing, glow, mirroring and background are adjustable. Add any scene to the desktop as a widget. Audio is captured only while a visualizer is on screen.
+
+### Desktop profiles
+Dashboard › Desktop Profiles saves the whole desktop (widgets and stacks, wallpaper, theme and glass, Dynamic Island, Dock and visualizer) under a name. Start from Minimal, Productivity, Gaming, Music, Night or Work, and switch from the dashboard or by typing the profile name in Spotlight. Switching never changes the taskbar setting.
+
+### Widget Studio
+Dashboard › Widget Studio builds your own widgets from text, live values, bars, rings, graphs, images, album art, shapes and icons. Share them as `.gwidget` files. A custom widget is data, never code; Glasswork checks every file and shows what it reads before installing it. Format and rules: [docs/WIDGET_SDK.md](docs/WIDGET_SDK.md).
 
 ### Control Center
 Wi-Fi and Bluetooth on/off (with the network name), Dark Mode, display brightness, volume and mute, now playing, battery, and shortcuts (Lock, Snip, Project, Settings). Choose and order its modules in the dashboard.
@@ -92,7 +117,7 @@ Results learn from what you open. Destructive actions (Restart, Shut Down, Sign 
 Leave the wallpaper to Windows, set a picture for every display, or play a video (MP4, WebM, MOV) or animated GIF/WebP behind the desktop icons. Animated wallpapers pause while a fullscreen app or game is in front, and optionally while a maximized window covers them.
 
 ### Customization dashboard
-Appearance, Dynamic Island, Dock, Widgets, Wallpapers, Control Center, Spotlight, Animations, Themes & Presets, Extensions, Performance and Startup. Changes are previewed live in the dashboard and only reach the desktop when you press **Apply** (`Ctrl+S`). **Revert** discards them.
+Appearance, Dynamic Island, Dock, Menu Bar, Widgets, Widget Studio, Visualizer, Desktop Profiles, Wallpapers, Control Center, Spotlight, Animations, Themes & Presets, Extensions, Performance and Startup. Changes are previewed live in the dashboard and only reach the desktop when you press **Apply** (`Ctrl+S`). **Revert** discards them.
 
 - **Liquid Glass**: material (Liquid, Acrylic, Mica, Solid), tint and tint strength, edge highlight, shadow depth, glass opacity, blur (off / light / strong acrylic), refraction highlights, dynamic lighting that follows the pointer, corner radius, accent color (or the Windows accent), light/dark/auto.
 - **Themes**: Tahoe, Sequoia, Graphite, Daylight, Aurora, Minimal. **Community themes** are JSON files you install, export and share; a theme file can only change how things look (colors, glass, sizes), never what Glasswork runs or where.
@@ -154,7 +179,7 @@ Overlays are separate small WebView2 windows that share one browser process. Sys
 
 | Folder | Contents |
 | --- | --- |
-| `%APPDATA%\Glasswork` | `settings.json` (+ `.bak`), `presets\`, `extensions\`, `restore.json`, `usage.json` |
+| `%APPDATA%\Glasswork` | `settings.json` (+ `.bak`), `presets\`, `extensions\`, `widgets\` (Studio widgets), `restore.json`, `usage.json` |
 | `%LOCALAPPDATA%\Glasswork` | icon cache, WebView2 data, `glasswork.log` |
 
 Settings are written atomically with a backup; a damaged file is set aside and the last good copy is used. Set `GLASSWORK_DATA_DIR` to run with a separate profile, and `GLASSWORK_SANDBOX=1` to run without touching anything outside Glasswork's own windows (no taskbar, startup entry, wallpaper, cursor, reserved space or global shortcut changes), as the test setup does.

@@ -2,6 +2,34 @@
 
 All notable changes to Glasswork. Versions follow [Semantic Versioning](https://semver.org).
 
+## 2.1.0 — 2026-12-14
+
+The widget platform: a library of about 60 widgets, stacks, a music visualizer, desktop profiles and a studio for your own widgets.
+
+### Widgets
+- **About 60 widgets in eight groups**: Time & Date, Music, System, Weather, Productivity, Personalization, Gaming and Creative. New ones include Flip Clock, World Clock, Month, Agenda, Countdown, Stopwatch, Focus Timer, Music Player, Album Art, Lyrics, GPU Sensors, Drive Health, Network Traffic, Uptime, Temperature, Hourly and Week Forecast, Air Quality, Sunrise & Sunset, Sticky Note, Daily Goals, Habit Tracker, Task Progress, Snippets, Photo Frame, Quote, Text, Wallpaper, Glass Panel, Color, Glance, Game Launcher, Gaming Monitor, Ping, Session Timer, Snow Globe, Liquid, Particles and Watch Face.
+- **Real data only.** GPU temperature, power and VRAM (D3DKMT) and drive model and temperature are read without admin rights; ping uses the system ICMP API; games come from the Steam and Epic libraries on disk; weather adds hourly and 7-day forecasts, sunrise, UV, rain chance, air quality and pollen from Open-Meteo. Lyrics (LRCLIB) are off until you turn them on for the widget.
+- **Sizes and styles per widget**: Small, Medium, Large and Extra Large, with layouts that adapt to the size; face variants (the Clock has five); material, opacity, blur, corners, accent, tint, font, light/dark and animations, all from right-click › Edit.
+- **Stacks**: drop a widget onto another to stack them, switch with the dots or the scroll wheel, reorder, take widgets out. Stacks are saved.
+- **Gallery** with search, categories, Favorites, Recent, On Desktop and Custom & Shared, live previews and a detail sheet with size choice.
+- Hide a widget without removing it.
+
+### Music Visualizer Studio
+- 11 original scenes (Spectrum, Halo, Orbit, Waveform, Aurora, Nebula, Crystal, Dot Matrix, Phosphor, Liquid, Geometry), driven by a real-time spectrum of what Windows plays (WASAPI loopback, FFT in Rust) or a microphone.
+- Album-color, accent, preset and custom palettes; sensitivity, speed, smoothing, glow, mirror, background and opacity; snapshots; add any scene to the desktop.
+- Audio is captured only while a visualizer is visible, and stops when none is.
+
+### Desktop profiles
+- Save the whole desktop (widgets and stacks, wallpaper, theme and glass, Dynamic Island, Dock, visualizer) as a profile and switch instantly. Templates: Minimal, Productivity, Gaming, Music, Night, Work.
+- Type a profile's name in Spotlight to switch to it.
+
+### Widget Studio
+- Build widgets from text with live tokens, values, bars, rings, graphs, images, album art, shapes and icons; drag, resize, snap and nudge on a canvas.
+- Share as `.gwidget` files. Shared widgets are declarative data, checked in Rust (no scripts, no network, local images only), and the install sheet lists the data they read. See docs/WIDGET_SDK.md.
+
+### Fixed
+- The metric history behind the widget sparklines no longer triggers an update loop.
+
 ## 2.0.1 — 2026-12-13
 
 ### Fixed

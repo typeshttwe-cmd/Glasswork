@@ -137,8 +137,13 @@ const handlers: Record<string, (a: any) => any> = {
     unit: "°C",
     high: 6,
     low: -1,
-    hourly: Array.from({ length: 12 }, (_, i) => ({ time: `${String((14 + i) % 24).padStart(2, "0")}:00`, temp: 4 - Math.round(i / 3), icon: i < 3 ? "cloud-sun" : i < 6 ? "cloud" : "cloud-moon" })),
-    daily: ["2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"].map((d, i) => ({ date: d, max: 6 - i, min: -1 - i, icon: ["cloud-sun", "rain", "cloud", "snow", "sun", "cloud"][i], desc: "" })),
+    sunrise: "07:48",
+    sunset: "16:31",
+    now: `${String(new Date().getHours()).padStart(2, "0")}:${String(new Date().getMinutes()).padStart(2, "0")}`,
+    uv: 1,
+    pressure: 1018,
+    hourly: Array.from({ length: 24 }, (_, i) => ({ time: `${String((14 + i) % 24).padStart(2, "0")}:00`, temp: 4 - Math.round(i / 3), icon: i < 3 ? "cloud-sun" : i < 6 ? "cloud" : "cloud-moon", rain: i > 4 && i < 9 ? 40 : 5 })),
+    daily: ["2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"].map((d, i) => ({ date: d, max: 6 - i, min: -1 - i, icon: ["cloud-sun", "rain", "cloud", "snow", "sun", "cloud", "sun"][i], desc: "", sunrise: "07:48", sunset: "16:31", rain: i === 1 ? 70 : 10 })),
   }),
   weather_geocode: () => [{ name: "Chișinău", region: "Chișinău Municipality", country: "Moldova", latitude: 47.0, longitude: 28.86 }],
   last_activity: () => null,
@@ -159,7 +164,85 @@ const handlers: Record<string, (a: any) => any> = {
   dock_stack: () => Array.from({ length: 8 }, (_, i) => ({ name: `file-${i + 1}.pdf`, path: `C:\\Downloads\\file-${i + 1}.pdf`, dir: false, size: 1000 })),
   icon_pack_list: () => [],
   timer_parse: (a) => 300,
+  // Widget platform (mirrors the Rust commands closely enough to design with).
+  widget_add: (a) => {
+    const id = `${a.kind}-${Date.now() % 100000}`;
+    settings.widgets.items.push({ id, kind: a.kind, x: a.x ?? 460, y: a.y ?? 140, w: a.w ?? 220, h: a.h ?? 170, config: a.config ?? null });
+    settings.widgets.recent = [a.kind, ...(settings.widgets.recent ?? []).filter((k: string) => k !== a.kind)].slice(0, 12);
+    return changed();
+  },
+  widget_remove: (a) => {
+    settings.widgets.items = settings.widgets.items.filter((w: any) => w.id !== a.id).map((w: any) => ({ ...w, stack: (w.stack ?? []).filter((m: any) => m.id !== a.id) }));
+    return changed();
+  },
+  widget_style: (a) => (Object.assign(find(a.id) ?? {}, { style: a.style }), changed()),
+  widget_hidden: (a) => (Object.assign(find(a.id) ?? {}, { hidden: a.hidden }), changed()),
+  widget_stack: (a) => {
+    const i = settings.widgets.items.findIndex((w: any) => w.id === a.src);
+    const onto = settings.widgets.items.find((w: any) => w.id === a.onto);
+    if (i < 0 || !onto) return settings;
+    const [src] = settings.widgets.items.splice(i, 1);
+    const members = [{ ...src, stack: [] }, ...(src.stack ?? [])];
+    onto.stack = [...(onto.stack ?? []), ...members];
+    onto.active = onto.stack.length - members.length + 1;
+    return changed();
+  },
+  widget_unstack: (a) => {
+    const top = settings.widgets.items.find((w: any) => w.id === a.id);
+    const i = top?.stack?.findIndex((m: any) => m.id === a.member) ?? -1;
+    if (i < 0) return settings;
+    const [m] = top.stack.splice(i, 1);
+    top.active = 0;
+    settings.widgets.items.push({ ...m, x: top.x + top.w + 16, y: top.y, w: top.w, h: top.h });
+    return changed();
+  },
+  widget_stack_active: (a) => (Object.assign(settings.widgets.items.find((w: any) => w.id === a.id) ?? {}, { active: a.index }), changed()),
+  widget_favorite: (a) => {
+    const f = new Set(settings.widgets.favorites ?? []);
+    if (a.on) f.add(a.kind);
+    else f.delete(a.kind);
+    settings.widgets.favorites = [...f];
+    return changed();
+  },
+  profile_templates: () => ["Minimal", "Productivity", "Gaming", "Music", "Night", "Work"].map((name, i) => ({ name, icon: ["leaf", "check", "gamepad", "music", "moon", "briefcase"][i], widgets: settings.widgets.items, widgetOpacity: 0.5, wallpaper: settings.wallpaper, appearance: settings.appearance, island: settings.island, dock: settings.dock, visualizer: settings.visualizer })),
+  profile_save: (a) => {
+    settings.profiles = [...(settings.profiles ?? []).filter((p: any) => p.name !== a.name), { name: a.name, icon: a.icon, widgets: structuredClone(settings.widgets.items), widgetOpacity: settings.widgets.opacity, wallpaper: settings.wallpaper, appearance: settings.appearance, island: settings.island, dock: settings.dock, visualizer: settings.visualizer }];
+    settings.activeProfile = a.name;
+    return changed();
+  },
+  profile_apply: (a) => ((settings.activeProfile = a.name), changed()),
+  profile_delete: (a) => ((settings.profiles = settings.profiles.filter((p: any) => p.name !== a.name)), changed()),
+  studio_list: () => studioList,
+  studio_save: (a) => {
+    const w = { ...a.widget, id: a.widget.id || a.widget.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") };
+    studioList = [...studioList.filter((e: any) => e.widget.id !== w.id), { widget: w, permissions: [], builtin: false }];
+    emit("studio-changed", w.id);
+    return w;
+  },
+  studio_delete: (a) => ((studioList = studioList.filter((e: any) => e.widget.id !== a.id)), emit("studio-changed", a.id)),
+  gpu_sensors: () => ({ temperature: 44 + Math.random() * 6, temperatureMax: 89, fanRpm: null, fanMaxRpm: 3800, power: 34, vramTotal: 8279556096 }),
+  disks_info: () => [{ index: 0, model: "Vi3000", temperature: 47, warning: 90, critical: 95 }, { index: 1, model: "UMIS RPJTJ512MEE1OWX", temperature: 42, warning: 75, critical: 85 }],
+  ping_host: () => 18 + Math.round(Math.random() * 9),
+  gaming_session: () => ({ active: false, game: "", started: 0, today: 4200, last: 3100, lastGame: "Counter-Strike 2" }),
+  games_list: () => ["Counter-Strike 2", "Cyberpunk 2077", "Hades II", "Forza Horizon 5", "Baldur's Gate 3", "Rocket League"].map((name, i) => ({ id: `steam:${i}`, name, store: i % 3 === 2 ? "epic" : "steam", launch: "", cover: null, icon: null, installDir: "", lastPlayed: 1765600000 - i * 86400 })),
+  photos_list: () => [],
+  lyrics_get: () => ({ found: true, instrumental: false, plain: "", synced: [[0, "Waiting in a car"], [6000, "Waiting for a ride in the dark"], [12000, "The night city grows"], [18000, "Look and see her eyes, they glow"], [72000, "Waiting in a car"], [78000, "Waiting for the right time"]] }),
+  air_quality: () => ({ configured: true, city: "Chișinău", eu: 32, us: 54, pm25: 11, pm10: 19, ozone: 48, no2: 12, grass: 0, birch: 0 }),
+  wallpaper_info: () => [{ path: "C:\\Users\\you\\Pictures\\Wallpapers\\Tahoe Dawn.jpg", width: 2560, height: 1440 }],
 };
+
+let studioList: any[] = [];
+function find(id: string): any {
+  for (const w of settings.widgets.items) {
+    if (w.id === id) return w;
+    const m = (w.stack ?? []).find((x: any) => x.id === id);
+    if (m) return m;
+  }
+}
+function changed() {
+  emit("settings", settings);
+  return settings;
+}
 
 export function emit(event: string, payload: any) {
   listeners.get(event)?.forEach((cb) => cb(payload));
@@ -173,7 +256,7 @@ export async function mockInvoke<T>(cmd: string, args: any = {}): Promise<T> {
     setTimeout(() => emit("timer", st), 10);
   }
   if (cmd === "widget_update" || cmd === "widget_config") {
-    const it = settings.widgets.items.find((w: any) => w.id === args.id);
+    const it = find(args.id);
     if (it) Object.assign(it, cmd === "widget_update" ? { x: args.x, y: args.y, w: args.w, h: args.h } : { config: args.config });
     emit("settings", settings);
   }

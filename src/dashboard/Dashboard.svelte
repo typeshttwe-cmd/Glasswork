@@ -23,6 +23,9 @@
   import LaunchpadSection from "./sections/Launchpad.svelte";
   import NotificationsSection from "./sections/Notifications.svelte";
   import StageSection from "./sections/Stage.svelte";
+  import StudioSection from "./sections/Studio.svelte";
+  import VisualizerSection from "./sections/Visualizer.svelte";
+  import ProfilesSection from "./sections/Profiles.svelte";
 
   const SECTIONS = [
     { id: "appearance", label: "Appearance", icon: "palette", color: "#0a84ff" },
@@ -30,6 +33,9 @@
     { id: "dock", label: "Dock", icon: "dock", color: "#5e5ce6" },
     { id: "menubar", label: "Menu Bar", icon: "display", color: "#0071e3" },
     { id: "widgets", label: "Widgets", icon: "widgets", color: "#ff9f0a" },
+    { id: "studio", label: "Widget Studio", icon: "puzzle", color: "#ff6b3d" },
+    { id: "visualizer", label: "Visualizer", icon: "activity", color: "#bf5af2" },
+    { id: "profiles", label: "Desktop Profiles", icon: "layers", color: "#5e5ce6" },
     { id: "launchpad", label: "Launchpad", icon: "launcher", color: "#ff6b3d" },
     { id: "notifications", label: "Notification Center", icon: "bell", color: "#ff3b30" },
     { id: "stage", label: "Stage Manager", icon: "window", color: "#32ade6" },
@@ -143,6 +149,12 @@
       }
     };
     window.addEventListener("keydown", key);
+    // Sections can send the user to another section.
+    const go = (e: Event) => {
+      const s = (e as CustomEvent<string>).detail;
+      if (SECTIONS.some((x) => x.id === s)) section = s as SectionId;
+    };
+    window.addEventListener("gw-section", go);
     const params = new URLSearchParams(location.search);
     const s = params.get("section");
     if (s && SECTIONS.some((x) => x.id === s)) section = s as SectionId;
@@ -199,6 +211,9 @@
           {:else if section === "notifications"}<NotificationsSection bind:d={draft} />
           {:else if section === "stage"}<StageSection bind:d={draft} />
           {:else if section === "widgets"}<Widgets bind:d={draft} {rt} {notify} />
+          {:else if section === "studio"}<StudioSection {notify} />
+          {:else if section === "visualizer"}<VisualizerSection bind:d={draft} />
+          {:else if section === "profiles"}<ProfilesSection {notify} />
           {:else if section === "wallpapers"}<Wallpapers bind:d={draft} {rt} />
           {:else if section === "controlCenter"}<ControlCenter bind:d={draft} />
           {:else if section === "spotlight"}<Spotlight bind:d={draft} />

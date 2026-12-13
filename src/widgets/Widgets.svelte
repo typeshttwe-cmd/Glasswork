@@ -5,6 +5,9 @@
   import { reportRegions } from "../lib/regions";
   import Icon from "../lib/Icon.svelte";
   import Body from "./Body.svelte";
+  import Inspector from "./Inspector.svelte";
+  import { defOf } from "./registry";
+  import { fly } from "svelte/transition";
 
   type Box = { x: number; y: number; w: number; h: number };
 
@@ -12,15 +15,28 @@
   // Local geometry during a gesture; otherwise the saved settings win.
   let drag = $state<{ id: string; box: Box } | null>(null);
   let menu = $state<{ id: string; x: number; y: number } | null>(null);
+  // Widget (top id) the inspector edits, and where it opens.
+  let inspect = $state<{ id: string; x: number; y: number } | null>(null);
+  let inspEl: HTMLDivElement | undefined = $state();
+  // Stack the dragged widget will join when dropped.
+  let stackTarget = $state<string | null>(null);
   let menuEl: HTMLDivElement | undefined = $state();
   let root: HTMLDivElement | undefined = $state();
   let wallBust = $state(Date.now());
   let gesture: { id: string; mode: "move" | "resize"; sx: number; sy: number; o: Box; moved: boolean } | null = null;
 
-  const MIN: Record<string, [number, number]> = {
-    clock: [130, 130], calendar: [150, 150], weather: [160, 150], system: [200, 140], cpu: [140, 140], gpu: [140, 140],
-    memory: [140, 140], network: [150, 140], media: [220, 120], battery: [140, 140], notes: [150, 130], todo: [170, 150], custom: [150, 110],
-  };
+  const minOf = (kind: string): [number, number] => defOf(kind)?.min ?? [110, 90];
+  const visible = $derived((s?.items ?? []).filter((w) => !w.hidden));
+  /** The widget a stack shows right now. */
+  const faceOf = (w: WidgetInstance): WidgetInstance => (w.active && w.stack?.[w.active - 1]) || w;
+  const members = (w: WidgetInstance) => [w, ...(w.stack ?? [])];
+  function findAny(id: string): WidgetInstance | undefined {
+    for (const w of s?.items ?? []) {
+      if (w.id === id) return w;
+      const m = w.stack?.find((x) => x.id === id);
+      if (m) return m;
+    }
+  }
 
   const boxOf = (w: WidgetInstance): Box => (drag?.id === w.id ? drag.box : { x: w.x, y: w.y, w: w.w, h: w.h });
   const snap = (v: number) => (s?.snapToGrid ? Math.round(v / 8) * 8 : Math.round(v));
@@ -41,7 +57,7 @@
     g.moved = true;
     const w = s?.items.find((x) => x.id === g.id);
     if (!w) return;
-    const [mw, mh] = MIN[w.kind] ?? [140, 110];
+    const [mw, mh] = minOf(faceOf(w).kind);
     const W = window.innerWidth, H = window.innerHeight;
     const o = g.o;
     const box =
@@ -49,6 +65,18 @@
         ? { ...o, x: Math.min(W - 48, Math.max(48 - o.w, snap(o.x + dx))), y: Math.min(H - 48, Math.max(0, snap(o.y + dy))) }
         : { ...o, w: Math.min(W, Math.max(mw, snap(o.w + dx))), h: Math.min(H, Math.max(mh, snap(o.h + dy))) };
     drag = { id: g.id, box };
+    // Over the middle of another widget: dropping stacks them.
+    stackTarget = null;
+    if (g.mode === "move") {
+      for (const o of visible) {
+        if (o.id === g.id) continue;
+        const ix = o.w * 0.22, iy = o.h * 0.22;
+        if (e.clientX > o.x + ix && e.clientX < o.x + o.w - ix && e.clientY > o.y + iy && e.clientY < o.y + o.h - iy) {
+          stackTarget = o.id;
+          break;
+        }
+      }
+    }
   }
 
   async function up() {
@@ -59,7 +87,10 @@
       return;
     }
     const b = drag.box;
-    await call("widget_update", { id: g.id, ...b });
+    const target = stackTarget;
+    stackTarget = null;
+    if (target) await call("widget_stack", { src: g.id, onto: target });
+    else await call("widget_update", { id: g.id, ...b });
     drag = null;
   }
 
@@ -70,7 +101,7 @@
   }
 
   function setConfig(id: string, patch: Record<string, any>) {
-    const w = s?.items.find((x) => x.id === id);
+    const w = findAny(id);
     if (!w) return;
     call("widget_config", { id, config: { ...(w.config ?? {}), ...patch } });
   }
@@ -83,7 +114,7 @@
 
   function sync() {
     if (!root) return;
-    reportRegions([...root.querySelectorAll(".wcard"), menuEl], 2);
+    reportRegions([...root.querySelectorAll(".wcard"), menuEl, inspEl], 2);
   }
 
   // Re-report whenever geometry or the menu changes.
@@ -91,6 +122,8 @@
     void s?.items.map((i) => `${i.x},${i.y},${i.w},${i.h}`).join();
     void drag?.box;
     void menu;
+    void inspect;
+    void s?.items.map((i) => `${i.hidden}${i.active}${i.stack?.length}`).join();
     tick().then(sync);
   });
 
@@ -142,14 +175,15 @@
     window.addEventListener("pointerup", up);
     window.addEventListener("pointerdown", (e) => {
       if (menu && !(e.target as HTMLElement).closest(".menu")) menu = null;
+      if (inspect && !(e.target as HTMLElement).closest(".inspector, .menu")) inspect = null;
     });
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") menu = null;
+      if (e.key === "Escape") menu = inspect = null;
     });
     window.addEventListener("resize", () => tick().then(sync));
     const subs = [
       on<boolean>("hover", (inside) => {
-        if (!inside && !gesture) menu = null;
+        if (!inside && !gesture) menu = inspect = null;
       }),
       on("relayout", () => tick().then(sync)),
       // Windows may change the wallpaper (slideshow, Settings app).
@@ -163,27 +197,92 @@
     };
   });
 
-  const menuWidget = $derived(menu ? (s?.items.find((w) => w.id === menu!.id) ?? null) : null);
+  const menuTop = $derived(menu ? (s?.items.find((w) => w.id === menu!.id) ?? null) : null);
+  const menuWidget = $derived(menuTop ? faceOf(menuTop) : null);
   const close = () => (menu = null);
+  const inspectTop = $derived(inspect ? (s?.items.find((w) => w.id === inspect!.id) ?? null) : null);
+  // Beside the widget, following it when it is resized or moved.
+  const inspectPos = $derived.by(() => {
+    const top = inspectTop;
+    if (!top) return { x: 0, y: 0 };
+    const W = window.innerWidth, H = window.innerHeight;
+    const x = top.x + top.w + 330 < W ? top.x + top.w + 12 : Math.max(8, top.x - 332);
+    return { x, y: Math.max(8, Math.min(top.y, H - 590)) };
+  });
+  function openInspector(top: WidgetInstance) {
+    inspect = { id: top.id, x: 0, y: 0 };
+    menu = null;
+  }
+
+  // Wheel over a stack flips through it.
+  let wheelAcc = 0;
+  let wheelAt = 0;
+  function wheel(e: WheelEvent, w: WidgetInstance) {
+    if (!w.stack?.length) return;
+    const t = e.target as HTMLElement;
+    if (t.closest("textarea, .list, .laps, .plain, .edit, .scroll, .win")) return;
+    e.preventDefault();
+    wheelAcc += e.deltaY;
+    const now = performance.now();
+    if (Math.abs(wheelAcc) < 40 || now - wheelAt < 380) return;
+    wheelAt = now;
+    const n = w.stack.length + 1;
+    const next = ((w.active ?? 0) + (wheelAcc > 0 ? 1 : -1) + n) % n;
+    flipDir = wheelAcc > 0 ? 1 : -1;
+    wheelAcc = 0;
+    call("widget_stack_active", { id: w.id, index: next });
+  }
+  let flipDir = $state(1);
+
+  // Per-widget style → CSS on the card.
+  function styleVars(f: WidgetInstance): string {
+    const st = f.style;
+    const out: string[] = [];
+    if (st?.radius != null) out.push(`--radius:${st.radius}px`);
+    if (st?.opacity != null) out.push(`--wa:${0.05 + st.opacity * 0.9}`);
+    if (st?.blur != null) out.push(`--wblur:${st.blur}px`);
+    if (st?.tint) out.push(`--wtint:${st.tint}`);
+    return out.join(";");
+  }
+  const BARE = new Set(["sticky"]);
 </script>
 
 {#if s && s.enabled}
   <div class="layer" bind:this={root} style:--glass-a={live.effective ? String(0.12 + live.effective.widgets.opacity * 0.7) : undefined}>
-    {#each s.items as w (w.id)}
+    {#each visible as w (w.id)}
       {@const b = boxOf(w)}
+      {@const f = faceOf(w)}
+      {@const mat = BARE.has(f.kind) ? "clear" : (f.style?.material ?? "")}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
-        class="wcard"
+        class="wcard mat-{mat || 'default'} {f.style?.appearance ? 'theme-' + f.style.appearance : ''}"
         class:lifted={drag?.id === w.id}
         class:locked={s.locked}
-        style="left:{b.x}px;top:{b.y}px;width:{b.w}px;height:{b.h}px"
+        class:target={stackTarget === w.id}
+        class:tinted={!!f.style?.tint}
+        style="left:{b.x}px;top:{b.y}px;width:{b.w}px;height:{b.h}px;{styleVars(f)}"
         onpointerdown={(e) => down(e, w, "move")}
         oncontextmenu={(e) => openMenu(e, w)}
+        onwheel={(e) => wheel(e, w)}
       >
-        <div class="backdrop" style={frosted ? `background-image:url(${frosted});background-position:${-b.x}px ${-b.y}px` : ""}></div>
-        <div class="face glass">
-          <Body {w} width={b.w} height={b.h} {setConfig} />
+        {#if mat !== "clear" && mat !== "solid"}
+          <div class="backdrop" style={frosted ? `background-image:url(${frosted});background-position:${-b.x}px ${-b.y}px` : ""}></div>
+        {/if}
+        <div class="face" class:glass={mat !== "clear"}>
+          {#key f.id}
+            <div class="faceinner" in:fly={{ y: (f.style?.animate ?? true) && w.stack?.length ? 26 * flipDir : 0, duration: w.stack?.length ? 320 : 0 }}>
+              <Body w={f} width={b.w} height={b.h} {setConfig} />
+            </div>
+          {/key}
         </div>
+        {#if w.stack?.length}
+          <div class="dots" data-interactive>
+            {#each members(w) as m, i (m.id)}
+              <button class:on={(w.active ?? 0) === i} aria-label="Show {defOf(m.kind)?.name ?? m.kind}" onclick={() => call("widget_stack_active", { id: w.id, index: i })}></button>
+            {/each}
+          </div>
+        {/if}
+        {#if stackTarget === w.id}<div class="stackhint"><Icon name="layers" size={18} /><span>Release to stack</span></div>{/if}
         {#if !s.locked}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
@@ -199,7 +298,22 @@
 
     {#if menu && menuWidget}
       {@const mw = menuWidget}
+      {@const top = menuTop!}
       <div class="menu glass" bind:this={menuEl} style="left:{menu.x}px;top:{menu.y}px">
+        <button onclick={() => openInspector(top)}><Icon name="sliders" size={13} /><span>Edit “{defOf(mw.kind)?.name ?? mw.kind}”…</span></button>
+        {#if top.stack?.length}
+          <hr />
+          {#each members(top) as m, i (m.id)}
+            <button onclick={() => { call("widget_stack_active", { id: top.id, index: i }); close(); }}>
+              <Icon name={(top.active ?? 0) === i ? "check" : (defOf(m.kind)?.icon ?? "widgets")} size={13} /><span>{defOf(m.kind)?.name ?? m.kind}</span>
+            </button>
+          {/each}
+          <button onclick={() => { call("widget_unstack", { id: top.id, member: mw.id }); close(); }}><Icon name="layers" size={13} /><span>Remove from Stack</span></button>
+          {#if (top.active ?? 0) > 0}
+            <button onclick={() => { const ids = members(top).map((m) => m.id); const i = top.active ?? 0; [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; call("widget_stack_order", { id: top.id, order: ids }); close(); }}><Icon name="prev" size={11} /><span>Move Up in Stack</span></button>
+          {/if}
+        {/if}
+        <hr />
         {#if mw.kind === "clock"}
           <button onclick={() => { setConfig(mw.id, { digital: !mw.config?.digital }); close(); }}>
             {mw.config?.digital ? "Analog Face" : "Digital Face"}
@@ -227,6 +341,9 @@
           <button onclick={() => { call("open_panel", { name: "dashboard", section: "widgets" }); close(); }}>Edit Shortcuts…</button>
           <hr />
         {/if}
+        <button onclick={() => { call("widget_hidden", { id: top.id, hidden: true }); close(); }}>
+          <Icon name="eye" size={13} /><span>Hide {top.stack?.length ? "Stack" : "Widget"}</span>
+        </button>
         <button onclick={() => { call("widget_remove", { id: mw.id }); close(); }}>
           <Icon name="minus" size={13} /><span>Remove Widget</span>
         </button>
@@ -235,8 +352,15 @@
         </button>
         <hr />
         <button onclick={() => { call("open_panel", { name: "dashboard", section: "widgets" }); close(); }}>
-          <Icon name="plus" size={13} /><span>Edit Widgets…</span>
+          <Icon name="plus" size={13} /><span>Widget Gallery…</span>
         </button>
+      </div>
+    {/if}
+
+    {#if inspect && inspectTop}
+      {@const f = faceOf(inspectTop)}
+      <div class="inspector glass" bind:this={inspEl} style="left:{inspectPos.x}px;top:{inspectPos.y}px">
+        <Inspector w={f} box={{ id: inspectTop.id, x: inspectTop.x, y: inspectTop.y, w: inspectTop.w, h: inspectTop.h }} onclose={() => (inspect = null)} />
       </div>
     {/if}
   </div>
@@ -284,6 +408,103 @@
   }
   :global(:root[data-theme="light"]) .face {
     --wa: 0.42;
+  }
+  .faceinner {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+  .backdrop {
+    filter: blur(var(--wblur, 0px));
+  }
+  .tinted .face::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--wtint);
+    opacity: 0.22;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .mat-liquid .face {
+    --wa: 0.18;
+    --refraction: 1.4;
+  }
+  .mat-acrylic .face {
+    --wa: 0.5;
+  }
+  .mat-acrylic .backdrop {
+    filter: blur(calc(var(--wblur, 0px) + 10px)) saturate(1.3);
+  }
+  .mat-mica .face {
+    --wa: 0.6;
+    background: color-mix(in srgb, var(--accent) 14%, rgb(var(--glass-rgb) / 0.82));
+  }
+  .mat-solid .face {
+    --wa: 0.96;
+  }
+  .mat-clear .face {
+    background: none;
+    box-shadow: none;
+  }
+  .wcard.target {
+    transform: scale(1.04);
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  .stackhint {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    border-radius: inherit;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: color-mix(in srgb, var(--accent) 35%, rgb(0 0 0 / 0.3));
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    pointer-events: none;
+  }
+  .dots {
+    position: absolute;
+    left: 50%;
+    bottom: 5px;
+    transform: translateX(-50%);
+    z-index: 7;
+    display: flex;
+    gap: 5px;
+    padding: 3px 6px;
+    border-radius: 999px;
+    opacity: 0.55;
+    transition: opacity 0.2s;
+  }
+  .wcard:hover .dots {
+    opacity: 1;
+    background: rgb(0 0 0 / 0.18);
+  }
+  .dots button {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    border: none;
+    padding: 0;
+    background: var(--text-3);
+    cursor: pointer;
+  }
+  .dots button.on {
+    background: var(--text);
+  }
+  .inspector {
+    position: fixed;
+    z-index: 60;
+    padding: 14px;
+    --radius: 16px;
+    --glass-a: 0.92;
+    animation: fade-up calc(0.16s * var(--speed)) var(--ease-out);
   }
   .resize {
     position: absolute;
