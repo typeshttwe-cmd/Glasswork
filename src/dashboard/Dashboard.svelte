@@ -229,7 +229,8 @@
     position: fixed;
     inset: 0;
     display: flex;
-    background: rgb(var(--glass-rgb) / 0.5);
+    /* Painted here, not by Windows: readable with blur on or off. */
+    background: rgb(var(--glass-rgb) / var(--panel-a, 0.95));
   }
   :global(:root[data-preview]) .app {
     background: rgb(var(--glass-rgb) / 0.86);

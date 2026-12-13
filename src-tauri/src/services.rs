@@ -198,6 +198,9 @@ fn fullscreen_guard(app: &AppHandle, s: &glasswork_core::Settings) {
     for (label, want) in changes {
         overlay::set_visible(app, label, want);
     }
+    if s.dock.enabled {
+        overlay::repair_plate(app);
+    }
     // Explorer re-shows the taskbar now and then (Start, display changes);
     // hide it again while the Dock replaces it.
     if s.dock.enabled && s.dock.hide_taskbar && win::taskbar::bar_shown() && !win::fullscreen::shell_ui_in_front() {

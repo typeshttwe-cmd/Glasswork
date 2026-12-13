@@ -137,6 +137,8 @@ fn main() {
             // cleanly, putting the taskbar and the rest back.
             if args.iter().any(|a| a == "--quit") {
                 quit(app);
+            } else if args.iter().any(|a| a == "--spotlight") {
+                overlay::show_spotlight(app);
             } else {
                 overlay::show_dashboard(app, None);
             }

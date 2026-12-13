@@ -31,6 +31,10 @@ pub struct Geom {
 }
 
 pub static GEOM: LazyLock<Mutex<HashMap<String, Geom>>> = LazyLock::new(Default::default);
+/// The last rectangle and radius the Dock page reported for its plate, so
+/// the plate can be put back when the Dock reappears without a round trip
+/// through the page.
+static LAST_PLATE: LazyLock<Mutex<Option<(Rect, f64)>>> = LazyLock::new(Default::default);
 
 pub fn hwnd(w: &WebviewWindow) -> Option<isize> {
     w.hwnd().ok().map(|h| h.0 as isize)
@@ -102,7 +106,12 @@ pub fn dock_tint(s: &Settings) -> u32 {
 
 pub fn apply_panel_glass(w: &WebviewWindow, s: &Settings) {
     if let Some(h) = hwnd(w) {
-        let _ = glass::set_backdrop(h, backdrop_for(s), panel_tint(s));
+        // The page paints the tint itself; Windows adds only the blur behind.
+        let b = match backdrop_for(s) {
+            Backdrop::Tint => Backdrop::None,
+            other => other,
+        };
+        let _ = glass::set_backdrop(h, b, panel_tint(s) & 0x00FF_FFFF);
         glass::set_rounded(h, true);
     }
 }
@@ -260,6 +269,10 @@ pub fn set_visible(app: &AppHandle, label: &str, visible: bool) {
         if !visible {
             hide_plate(app);
         } else {
+            let last = *LAST_PLATE.lock();
+            if let Some((r, radius)) = last {
+                place_dock_plate(app, Some(r), radius);
+            }
             let _ = app.emit_to("dock", "relayout", ());
         }
     }
@@ -399,6 +412,7 @@ pub fn hide_plate(app: &AppHandle) {
 /// window. The plate is inset by one pixel so the web layer's anti-aliased
 /// border covers its (aliased) region edge.
 pub fn place_dock_plate(app: &AppHandle, r: Option<Rect>, radius: f64) {
+    *LAST_PLATE.lock() = r.map(|r| (r, radius));
     let state = app.state::<AppState>();
     let Some(plate) = *state.dock_plate.lock() else { return };
     let g = GEOM.lock().get("dock").copied();
@@ -559,4 +573,17 @@ pub fn restyle(app: &AppHandle) {
         }
     }
     refresh_plate_style(app);
+}
+
+/// Puts the Dock's plate back if the Dock is on screen and its plate is not
+/// (an update from the page can be lost while the Dock was hidden).
+pub fn repair_plate(app: &AppHandle) {
+    let Some(plate) = *app.state::<AppState>().dock_plate.lock() else { return };
+    let Some(dock) = app.get_webview_window("dock").and_then(|w| hwnd(&w)) else { return };
+    if glass::is_shown(dock) && !glass::is_shown(plate) {
+        let last = *LAST_PLATE.lock();
+        if let Some((r, radius)) = last {
+            place_dock_plate(app, Some(r), radius);
+        }
+    }
 }

@@ -51,6 +51,10 @@ class Live {
     r.style.setProperty("--accent-rgb", hexToRgb(accent));
     r.style.setProperty("--radius", `${a.cornerRadius}px`);
     r.style.setProperty("--glass-a", String(0.12 + a.glassOpacity * 0.7));
+    // Spotlight and Control Center paint their own glass: Windows' blur does
+    // not always render under a WebView2 page, and text must stay readable.
+    const blurred = a.blur !== "off" && !s.performance.lowPower;
+    r.style.setProperty("--panel-a", String(blurred ? 0.6 + a.glassOpacity * 0.32 : 0.95));
     r.style.setProperty("--refraction", String(a.refraction));
     r.style.setProperty("--speed", String(s.performance.lowPower ? Math.min(a.animationSpeed, 0.7) : a.animationSpeed));
     r.style.setProperty("--font-scale", String(a.fontScale));
