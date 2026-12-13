@@ -28,6 +28,12 @@ pub struct Settings {
     pub launchpad: Launchpad,
     pub notifications: Notifications,
     pub stage: Stage,
+    /// Default scene for music visualizers (each widget can override it).
+    pub visualizer: Visualizer,
+    /// Desktop profiles: complete setups to switch between.
+    pub profiles: Vec<crate::profiles::DesktopProfile>,
+    /// Name of the profile last applied ("" when none).
+    pub active_profile: String,
 }
 
 impl Default for Settings {
@@ -50,6 +56,9 @@ impl Default for Settings {
             launchpad: Launchpad::default(),
             notifications: Notifications::default(),
             stage: Stage::default(),
+            visualizer: Visualizer::default(),
+            profiles: Vec::new(),
+            active_profile: String::new(),
         }
     }
 }
@@ -431,7 +440,7 @@ impl Default for Dock {
 
 // ------------------------------------------------------------------ widgets
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct WidgetInstance {
     pub id: String,
@@ -444,6 +453,133 @@ pub struct WidgetInstance {
     pub h: f64,
     #[serde(default)]
     pub config: Value,
+    /// Per-widget look; empty values follow the global appearance.
+    #[serde(default)]
+    pub style: WidgetStyle,
+    /// Hidden widgets keep their place and settings but are not drawn.
+    #[serde(default)]
+    pub hidden: bool,
+    /// Other widgets stacked under this one (drag one widget onto another).
+    /// Their own x/y/w/h are ignored while stacked; the stack uses this
+    /// widget's box.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stack: Vec<WidgetInstance>,
+    /// Which face of the stack is showing: 0 is this widget, n is stack[n-1].
+    #[serde(default)]
+    pub active: usize,
+}
+
+/// Appearance overrides for one widget.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WidgetStyle {
+    /// "" (follow Appearance), liquid, acrylic, mica, solid, clear
+    pub material: String,
+    /// Tint color as #rrggbb; "" for none.
+    pub tint: String,
+    /// Accent color for rings, bars and highlights as #rrggbb; "" for the system accent.
+    pub accent: String,
+    /// Glass opacity 0..1; None follows Widgets › Card opacity.
+    pub opacity: Option<f64>,
+    /// Backdrop blur in px (0..40); None follows the default.
+    pub blur: Option<f64>,
+    /// Corner radius in px (0..48); None follows Appearance.
+    pub radius: Option<f64>,
+    /// "" (system), rounded, serif, mono, condensed
+    pub font: String,
+    /// "" (follow theme), light, dark
+    pub appearance: String,
+    /// Widget-specific visual variant (e.g. a clock face); "" for the default.
+    pub variant: String,
+    pub animate: bool,
+}
+
+impl Default for WidgetStyle {
+    fn default() -> Self {
+        Self {
+            material: String::new(),
+            tint: String::new(),
+            accent: String::new(),
+            opacity: None,
+            blur: None,
+            radius: None,
+            font: String::new(),
+            appearance: String::new(),
+            variant: String::new(),
+            animate: true,
+        }
+    }
+}
+
+impl WidgetStyle {
+    pub fn sanitize(&mut self) {
+        let pick = |v: &mut String, ok: &[&str]| {
+            if !ok.contains(&v.as_str()) {
+                v.clear();
+            }
+        };
+        pick(
+            &mut self.material,
+            &["", "liquid", "acrylic", "mica", "solid", "clear"],
+        );
+        pick(
+            &mut self.font,
+            &["", "rounded", "serif", "mono", "condensed"],
+        );
+        pick(&mut self.appearance, &["", "light", "dark"]);
+        for c in [&mut self.tint, &mut self.accent] {
+            if !is_hex_color(c) {
+                c.clear();
+            }
+        }
+        self.variant
+            .retain(|ch| ch.is_ascii_alphanumeric() || ch == '-');
+        self.variant.truncate(32);
+        if let Some(v) = self.opacity.as_mut() {
+            *v = if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                0.34
+            };
+        }
+        if let Some(v) = self.blur.as_mut() {
+            *v = if v.is_finite() {
+                v.clamp(0.0, 40.0)
+            } else {
+                12.0
+            };
+        }
+        if let Some(v) = self.radius.as_mut() {
+            *v = if v.is_finite() {
+                v.clamp(0.0, 48.0)
+            } else {
+                22.0
+            };
+        }
+    }
+}
+
+/// "#rrggbb" or "" (empty is valid: no color).
+pub fn is_hex_color(s: &str) -> bool {
+    s.is_empty()
+        || (s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+impl WidgetInstance {
+    /// The widget showing in a stack (itself when not stacked).
+    pub fn face(&self) -> &WidgetInstance {
+        if self.active == 0 {
+            self
+        } else {
+            self.stack.get(self.active - 1).unwrap_or(self)
+        }
+    }
+    /// Every id in this widget and its stack.
+    pub fn ids(&self) -> Vec<String> {
+        let mut v = vec![self.id.clone()];
+        v.extend(self.stack.iter().map(|w| w.id.clone()));
+        v
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -459,6 +595,10 @@ pub struct Widgets {
     pub profiles: Vec<WidgetProfile>,
     /// 0..1 glass opacity of widget cards (separate from panels).
     pub opacity: f64,
+    /// Widget kinds starred in the gallery.
+    pub favorites: Vec<String>,
+    /// Widget kinds most recently added, newest first.
+    pub recent: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -476,7 +616,7 @@ pub fn default_widgets() -> Vec<WidgetInstance> {
         y,
         w,
         h,
-        config: Value::Null,
+        ..Default::default()
     };
     vec![
         w("clock", "clock", 40.0, 80.0, 170.0, 170.0),
@@ -497,6 +637,8 @@ impl Default for Widgets {
             items: default_widgets(),
             profiles: Vec::new(),
             opacity: 0.34,
+            favorites: Vec::new(),
+            recent: Vec::new(),
         }
     }
 }
@@ -985,6 +1127,15 @@ impl Settings {
         clamp(&mut self.dock.magnify_range, 1.0, 5.0, 2.5);
         self.dock.recent_count = self.dock.recent_count.min(8);
         clamp(&mut self.widgets.opacity, 0.0, 1.0, 0.34);
+        sanitize_widgets(&mut self.widgets.items);
+        self.widgets.favorites.truncate(200);
+        self.widgets.recent.truncate(12);
+        self.visualizer.sanitize();
+        self.profiles.retain(|p| !p.name.trim().is_empty());
+        self.profiles.truncate(40);
+        for p in &mut self.profiles {
+            sanitize_widgets(&mut p.widgets);
+        }
         clamp(&mut self.menubar.height, 24.0, 44.0, 30.0);
         clamp(&mut self.menubar.opacity, 0.0, 1.0, 0.35);
         clamp(&mut self.launchpad.icon_size, 48.0, 112.0, 72.0);
@@ -1039,6 +1190,48 @@ mod tests {
     fn unknown_fields_are_ignored() {
         let s: Settings = serde_json::from_str(r#"{"futureThing":1,"dock":{"zzz":2}}"#).unwrap();
         assert_eq!(s.dock, Dock::default());
+    }
+
+    #[test]
+    fn stacks_flatten_and_ids_stay_unique() {
+        let mk = |id: &str| WidgetInstance {
+            id: id.into(),
+            kind: "clock".into(),
+            w: 170.0,
+            h: 170.0,
+            ..Default::default()
+        };
+        let mut inner = mk("b");
+        inner.stack = vec![mk("c")];
+        let mut top = mk("a");
+        top.stack = vec![inner, mk("a")];
+        top.active = 9;
+        let mut items = vec![top, mk("c")];
+        sanitize_widgets(&mut items);
+        let ids: Vec<String> = items.iter().flat_map(|w| w.ids()).collect();
+        assert_eq!(ids, vec!["a", "b", "c"]);
+        assert!(items[0].stack.iter().all(|m| m.stack.is_empty()));
+        assert_eq!(items[0].active, 0);
+    }
+
+    #[test]
+    fn widget_style_is_repaired() {
+        let mut st = WidgetStyle {
+            material: "plasma".into(),
+            tint: "red".into(),
+            accent: "#12ab3F".into(),
+            opacity: Some(7.0),
+            radius: Some(f64::NAN),
+            variant: "orbit; drop".into(),
+            ..Default::default()
+        };
+        st.sanitize();
+        assert_eq!(st.material, "");
+        assert_eq!(st.tint, "");
+        assert_eq!(st.accent, "#12ab3F");
+        assert_eq!(st.opacity, Some(1.0));
+        assert_eq!(st.radius, Some(22.0));
+        assert_eq!(st.variant, "orbitdrop");
     }
 
     #[test]
@@ -1101,5 +1294,145 @@ mod tests {
         let v = serde_json::to_value(item).unwrap();
         assert_eq!(v["type"], "app");
         assert_eq!(v["target"], "C:\\Windows\\explorer.exe");
+    }
+}
+
+/// Repairs a widget list: unique ids, sane boxes, valid styles, stacks one
+/// level deep, active face in range.
+pub fn sanitize_widgets(items: &mut Vec<WidgetInstance>) {
+    let mut seen = std::collections::HashSet::new();
+    items.retain(|w| !w.id.is_empty() && seen.insert(w.id.clone()));
+    for w in items.iter_mut() {
+        fix_box(w);
+        w.style.sanitize();
+        // A stacked widget cannot carry its own stack: flatten it.
+        let mut flat = Vec::new();
+        for mut m in std::mem::take(&mut w.stack) {
+            let inner = std::mem::take(&mut m.stack);
+            m.active = 0;
+            m.style.sanitize();
+            for id in std::iter::once(m.id.clone()) {
+                if seen.insert(id) {
+                    flat.push(m.clone());
+                }
+            }
+            for mut i in inner {
+                i.active = 0;
+                i.style.sanitize();
+                if seen.insert(i.id.clone()) {
+                    flat.push(i);
+                }
+            }
+        }
+        w.stack = flat;
+        if w.active > w.stack.len() {
+            w.active = 0;
+        }
+    }
+}
+
+fn fix_box(w: &mut WidgetInstance) {
+    let ok = |v: f64| v.is_finite();
+    if !ok(w.x) || !ok(w.y) {
+        w.x = 40.0;
+        w.y = 80.0;
+    }
+    w.x = w.x.clamp(-4000.0, 16000.0);
+    w.y = w.y.clamp(-4000.0, 16000.0);
+    w.w = if ok(w.w) {
+        w.w.clamp(80.0, 2400.0)
+    } else {
+        170.0
+    };
+    w.h = if ok(w.h) {
+        w.h.clamp(60.0, 2400.0)
+    } else {
+        170.0
+    };
+}
+
+// --------------------------------------------------------------- visualizer
+
+/// Look of the music visualizer. Widgets may override any of it in their
+/// own config.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Visualizer {
+    /// bars, radial, orbit, wave, aurora, nebula, crystal, matrix,
+    /// phosphor, liquid, geometry
+    pub scene: String,
+    /// album, accent, sunset, ocean, mono, neon, custom
+    pub palette: String,
+    /// Two #rrggbb colors used by the "custom" palette.
+    pub colors: Vec<String>,
+    /// Gain applied to the signal, 0.2..4.
+    pub sensitivity: f64,
+    /// Animation speed multiplier, 0.25..3.
+    pub speed: f64,
+    /// Smoothing between frames, 0..0.95.
+    pub smoothing: f64,
+    /// "system" (what the PC plays) or "mic" (default microphone).
+    pub source: String,
+    /// transparent, glass, dark, album
+    pub background: String,
+    /// Glow around shapes.
+    pub glow: bool,
+    /// Mirror the shape (bars and waves).
+    pub mirror: bool,
+    /// 0..1 opacity of the scene itself.
+    pub opacity: f64,
+}
+
+pub const VISUALIZER_SCENES: [&str; 11] = [
+    "bars", "radial", "orbit", "wave", "aurora", "nebula", "crystal", "matrix", "phosphor",
+    "liquid", "geometry",
+];
+
+impl Default for Visualizer {
+    fn default() -> Self {
+        Self {
+            scene: "bars".into(),
+            palette: "album".into(),
+            colors: vec!["#0a84ff".into(), "#bf5af2".into()],
+            sensitivity: 1.0,
+            speed: 1.0,
+            smoothing: 0.6,
+            source: "system".into(),
+            background: "transparent".into(),
+            glow: true,
+            mirror: false,
+            opacity: 1.0,
+        }
+    }
+}
+
+impl Visualizer {
+    pub fn sanitize(&mut self) {
+        let d = Visualizer::default();
+        if !VISUALIZER_SCENES.contains(&self.scene.as_str()) {
+            self.scene = d.scene.clone();
+        }
+        if ![
+            "album", "accent", "sunset", "ocean", "mono", "neon", "custom",
+        ]
+        .contains(&self.palette.as_str())
+        {
+            self.palette = d.palette.clone();
+        }
+        self.colors.retain(|c| !c.is_empty() && is_hex_color(c));
+        self.colors.truncate(4);
+        if self.colors.len() < 2 {
+            self.colors = d.colors.clone();
+        }
+        if !["system", "mic"].contains(&self.source.as_str()) {
+            self.source = d.source.clone();
+        }
+        if !["transparent", "glass", "dark", "album"].contains(&self.background.as_str()) {
+            self.background = d.background.clone();
+        }
+        clamp(&mut self.sensitivity, 0.2, 4.0, 1.0);
+        clamp(&mut self.speed, 0.25, 3.0, 1.0);
+        clamp(&mut self.smoothing, 0.0, 0.95, 0.6);
+        clamp(&mut self.opacity, 0.1, 1.0, 1.0);
     }
 }

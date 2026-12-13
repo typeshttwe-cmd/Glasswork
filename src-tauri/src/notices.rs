@@ -85,6 +85,7 @@ pub fn describe(v: &Value) -> Option<(String, String, String, String)> {
             String::new(),
         ),
         "notice" => ("Glasswork", "info", s("title"), s("body")),
+        "reminder" => ("Reminders", "bell", s("title"), String::new()),
         _ => return None,
     };
     let (source, icon, title, body) = out;

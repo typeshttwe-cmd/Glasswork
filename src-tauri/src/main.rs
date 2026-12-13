@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod apply;
+mod audio;
 mod commands;
 mod dock;
 mod downloads;
@@ -15,6 +16,7 @@ mod spotlight;
 mod stage;
 mod state;
 mod weather;
+mod widgetdata;
 mod winmgr;
 
 use glasswork_core::store::{LoadSource, Store};
@@ -263,6 +265,29 @@ fn main() {
             commands::apps_list,
             commands::widget_update,
             commands::widget_config,
+            commands::widget_style,
+            commands::widget_hidden,
+            commands::widget_stack,
+            commands::widget_unstack,
+            commands::widget_stack_active,
+            commands::widget_stack_order,
+            commands::widget_favorite,
+            commands::profile_templates,
+            commands::profile_save,
+            commands::profile_apply,
+            commands::profile_delete,
+            commands::audio_listen,
+            commands::audio_error,
+            commands::games_list,
+            commands::air_quality,
+            commands::games_launch,
+            commands::photos_list,
+            commands::lyrics_get,
+            commands::ping_host,
+            commands::gpu_sensors,
+            commands::disks_info,
+            commands::gaming_session,
+            commands::wallpaper_info,
             commands::widget_add,
             commands::widget_remove,
             commands::widgets_reset_layout,

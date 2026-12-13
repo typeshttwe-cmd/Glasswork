@@ -22,6 +22,8 @@ features = [
     "Web_Http",
     "Win32_Foundation",
     "Win32_UI_Accessibility",
+    "Wdk_Graphics_Direct3D",
+    "Win32_System_IO",
     "Win32_Devices_Display",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
@@ -60,3 +62,6 @@ features = [
     "Win32_UI_Shell_PropertiesSystem",
     "Win32_UI_WindowsAndMessaging",
 ]
+
+[dev-dependencies]
+glasswork-core = { path = "../core" }

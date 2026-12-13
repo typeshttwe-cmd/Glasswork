@@ -1252,6 +1252,7 @@ name = "glasswork-win"
 version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
+ "glasswork-core",
  "png",
  "serde",
  "windows",

@@ -498,7 +498,7 @@ pub fn load_apps(app: &AppHandle) {
 #[tauri::command]
 pub fn widget_update(app: AppHandle, id: String, x: f64, y: f64, w: f64, h: f64) -> R<Settings> {
     mutate(&app, |s| {
-        if let Some(it) = s.widgets.items.iter_mut().find(|i| i.id == id) {
+        if let Some(it) = find_widget(&mut s.widgets.items, &id) {
             it.x = x.round();
             it.y = y.round();
             it.w = w.round();
@@ -507,50 +507,416 @@ pub fn widget_update(app: AppHandle, id: String, x: f64, y: f64, w: f64, h: f64)
     })
 }
 
+/// A widget by id, whether it stands alone or sits in a stack.
+fn find_widget<'a>(items: &'a mut [WidgetInstance], id: &str) -> Option<&'a mut WidgetInstance> {
+    for w in items.iter_mut() {
+        if w.id == id {
+            return Some(w);
+        }
+        if let Some(m) = w.stack.iter_mut().find(|m| m.id == id) {
+            return Some(m);
+        }
+    }
+    None
+}
+
+fn all_widget_ids(s: &Settings) -> Vec<String> {
+    s.widgets.items.iter().flat_map(|w| w.ids()).collect()
+}
+
+fn new_widget_id(s: &Settings, kind: &str) -> String {
+    let taken = all_widget_ids(s);
+    let stem: String = kind
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .take(24)
+        .collect();
+    let mut n = taken.len();
+    loop {
+        let id = format!("{stem}-{n}");
+        if !taken.contains(&id) {
+            return id;
+        }
+        n += 1;
+    }
+}
+
 #[tauri::command]
 pub fn widget_config(app: AppHandle, id: String, config: Value) -> R<Settings> {
     mutate(&app, |s| {
-        if let Some(it) = s.widgets.items.iter_mut().find(|i| i.id == id) {
+        if let Some(it) = find_widget(&mut s.widgets.items, &id) {
             it.config = config;
         }
     })
 }
 
 #[tauri::command]
-pub fn widget_add(app: AppHandle, kind: String) -> R<Settings> {
+pub fn widget_style(
+    app: AppHandle,
+    id: String,
+    style: glasswork_core::settings::WidgetStyle,
+) -> R<Settings> {
     mutate(&app, |s| {
-        let (w, h) = match kind.as_str() {
+        if let Some(it) = find_widget(&mut s.widgets.items, &id) {
+            it.style = style;
+        }
+    })
+}
+
+#[tauri::command]
+pub fn widget_hidden(app: AppHandle, id: String, hidden: bool) -> R<Settings> {
+    mutate(&app, |s| {
+        if let Some(it) = s.widgets.items.iter_mut().find(|i| i.id == id) {
+            it.hidden = hidden;
+        }
+    })
+}
+
+/// Adds a widget. The gallery passes the size it previewed (w, h) and an
+/// optional preset config (e.g. a visualizer scene).
+#[tauri::command]
+pub fn widget_add(
+    app: AppHandle,
+    kind: String,
+    w: Option<f64>,
+    h: Option<f64>,
+    config: Option<Value>,
+    x: Option<f64>,
+    y: Option<f64>,
+) -> R<Settings> {
+    mutate(&app, |s| {
+        let (dw, dh) = match kind.as_str() {
             "clock" | "calendar" | "battery" | "cpu" | "gpu" | "memory" => (170.0, 170.0),
             "weather" | "system" | "media" | "network" | "sysinfo" => (356.0, 170.0),
             "disk" => (250.0, 170.0),
             "notes" | "todo" => (220.0, 260.0),
             _ => (220.0, 170.0),
         };
-        let mut n = s.widgets.items.len();
-        let id = loop {
-            let id = format!("{kind}-{n}");
-            if !s.widgets.items.iter().any(|i| i.id == id) {
-                break id;
-            }
-            n += 1;
-        };
+        let id = new_widget_id(s, &kind);
         let offset = (s.widgets.items.len() % 6) as f64 * 24.0;
         s.widgets.items.push(WidgetInstance {
             id,
-            kind,
-            x: 460.0 + offset,
-            y: 120.0 + offset,
-            w,
-            h,
-            config: Value::Null,
+            kind: kind.clone(),
+            x: x.unwrap_or(460.0 + offset),
+            y: y.unwrap_or(120.0 + offset),
+            w: w.unwrap_or(dw),
+            h: h.unwrap_or(dh),
+            config: config.unwrap_or(Value::Null),
+            ..Default::default()
         });
         s.widgets.enabled = true;
+        s.widgets.recent.retain(|k| *k != kind);
+        s.widgets.recent.insert(0, kind.clone());
+    })
+}
+
+/// Removes a widget; removing a stack's top widget promotes the next one.
+#[tauri::command]
+pub fn widget_remove(app: AppHandle, id: String) -> R<Settings> {
+    mutate(&app, |s| {
+        let mut out = Vec::new();
+        for mut w in std::mem::take(&mut s.widgets.items) {
+            if w.id == id {
+                if !w.stack.is_empty() {
+                    let mut next = w.stack.remove(0);
+                    next.x = w.x;
+                    next.y = w.y;
+                    next.w = w.w;
+                    next.h = w.h;
+                    next.stack = std::mem::take(&mut w.stack);
+                    next.active = 0;
+                    out.push(next);
+                }
+                continue;
+            }
+            let before = w.stack.len();
+            w.stack.retain(|m| m.id != id);
+            if w.stack.len() != before {
+                w.active = 0;
+            }
+            out.push(w);
+        }
+        s.widgets.items = out;
+    })
+}
+
+/// Drops widget `src` (with anything stacked under it) onto widget `onto`,
+/// making one stack that shows the dropped widget.
+#[tauri::command]
+pub fn widget_stack(app: AppHandle, src: String, onto: String) -> R<Settings> {
+    mutate(&app, |s| {
+        if src == onto {
+            return;
+        }
+        let Some(pos) = s.widgets.items.iter().position(|w| w.id == src) else {
+            return;
+        };
+        if !s.widgets.items.iter().any(|w| w.id == onto) {
+            return;
+        }
+        let mut moved = s.widgets.items.remove(pos);
+        let mut members = std::mem::take(&mut moved.stack);
+        moved.active = 0;
+        members.insert(0, moved);
+        if let Some(t) = s.widgets.items.iter_mut().find(|w| w.id == onto) {
+            let first = t.stack.len() + 1;
+            t.stack.extend(members);
+            t.active = first;
+        }
+    })
+}
+
+/// Takes one widget out of a stack and places it beside the stack.
+#[tauri::command]
+pub fn widget_unstack(app: AppHandle, id: String, member: String) -> R<Settings> {
+    mutate(&app, |s| {
+        let Some(top) = s.widgets.items.iter_mut().find(|w| w.id == id) else {
+            return;
+        };
+        let (bx, by, bw, bh) = (top.x, top.y, top.w, top.h);
+        let taken = if top.id == member {
+            // Taking the top widget out: the first stacked one replaces it.
+            if top.stack.is_empty() {
+                return;
+            }
+            let mut next = top.stack.remove(0);
+            next.stack = std::mem::take(&mut top.stack);
+            next.x = bx;
+            next.y = by;
+            next.w = bw;
+            next.h = bh;
+            next.active = 0;
+            let old = std::mem::replace(top, next);
+            WidgetInstance {
+                stack: Vec::new(),
+                active: 0,
+                ..old
+            }
+        } else {
+            let Some(i) = top.stack.iter().position(|m| m.id == member) else {
+                return;
+            };
+            top.active = 0;
+            top.stack.remove(i)
+        };
+        let mut w = taken;
+        w.x = bx + bw + 16.0;
+        w.y = by;
+        w.w = bw;
+        w.h = bh;
+        s.widgets.items.push(w);
+    })
+}
+
+/// Shows face `index` of a stack (0 = the top widget).
+#[tauri::command]
+pub fn widget_stack_active(app: AppHandle, id: String, index: usize) -> R<Settings> {
+    mutate(&app, |s| {
+        if let Some(w) = s.widgets.items.iter_mut().find(|w| w.id == id) {
+            if index <= w.stack.len() {
+                w.active = index;
+            }
+        }
+    })
+}
+
+/// Reorders a stack's faces; `order` lists every member id, top first.
+#[tauri::command]
+pub fn widget_stack_order(app: AppHandle, id: String, order: Vec<String>) -> R<Settings> {
+    mutate(&app, |s| {
+        let Some(pos) = s.widgets.items.iter().position(|w| w.id == id) else {
+            return;
+        };
+        let mut top = s.widgets.items.remove(pos);
+        let mut all = vec![];
+        let rest = std::mem::take(&mut top.stack);
+        let (bx, by, bw, bh) = (top.x, top.y, top.w, top.h);
+        let showing = top.face().id.clone();
+        all.push(WidgetInstance { active: 0, ..top });
+        all.extend(rest);
+        if order.len() != all.len() || !order.iter().all(|o| all.iter().any(|w| &w.id == o)) {
+            // Not a permutation: leave the stack as it was.
+            let mut first = all.remove(0);
+            first.stack = all;
+            s.widgets.items.insert(pos, first);
+            return;
+        }
+        all.sort_by_key(|w| order.iter().position(|o| *o == w.id));
+        let mut first = all.remove(0);
+        first.x = bx;
+        first.y = by;
+        first.w = bw;
+        first.h = bh;
+        first.stack = all;
+        first.active = std::iter::once(&first.id)
+            .chain(first.stack.iter().map(|m| &m.id))
+            .position(|i| *i == showing)
+            .unwrap_or(0);
+        s.widgets.items.insert(pos, first);
     })
 }
 
 #[tauri::command]
-pub fn widget_remove(app: AppHandle, id: String) -> R<Settings> {
-    mutate(&app, |s| s.widgets.items.retain(|i| i.id != id))
+pub fn widget_favorite(app: AppHandle, kind: String, on: bool) -> R<Settings> {
+    mutate(&app, |s| {
+        s.widgets.favorites.retain(|k| *k != kind);
+        if on {
+            s.widgets.favorites.push(kind);
+        }
+    })
+}
+
+// ------------------------------------------------------------------- audio
+
+/// A page starts or stops showing a visualizer. `source`: system or mic.
+#[tauri::command]
+pub fn audio_listen(app: AppHandle, window: WebviewWindow, on: bool, source: Option<String>) {
+    crate::audio::listen(
+        &app,
+        window.label(),
+        on,
+        source.as_deref().unwrap_or("system"),
+    );
+}
+
+#[tauri::command]
+pub fn audio_error() -> Option<String> {
+    crate::audio::last_error()
+}
+
+// ------------------------------------------------------------ widget data
+
+#[tauri::command(async)]
+pub fn air_quality(app: AppHandle) -> R<Value> {
+    let s = app.state::<AppState>().settings.read().clone();
+    weather::air(&s)
+}
+
+#[tauri::command(async)]
+pub fn games_list() -> Vec<crate::widgetdata::Game> {
+    crate::widgetdata::games()
+}
+
+/// Starts a game through its store (only ids from the scanned library).
+#[tauri::command(async)]
+pub fn games_launch(id: String) -> R<()> {
+    let g = crate::widgetdata::games()
+        .into_iter()
+        .find(|g| g.id == id)
+        .ok_or("That game is no longer installed")?;
+    win::launch::open(&g.launch, "")
+}
+
+#[tauri::command(async)]
+pub fn photos_list(folder: String, limit: Option<usize>) -> Vec<String> {
+    crate::widgetdata::photos(&folder, limit.unwrap_or(500))
+}
+
+#[tauri::command(async)]
+pub fn lyrics_get(
+    artist: String,
+    title: String,
+    album: Option<String>,
+    duration: Option<f64>,
+) -> R<Value> {
+    crate::widgetdata::lyrics(
+        &artist,
+        &title,
+        album.as_deref().unwrap_or(""),
+        duration.unwrap_or(0.0),
+    )
+}
+
+/// Round-trip time to `host` in ms (null on timeout).
+#[tauri::command(async)]
+pub fn ping_host(host: String) -> R<Option<u32>> {
+    let ip = win::ping::resolve(&host).ok_or_else(|| format!("Could not find {host}"))?;
+    Ok(win::ping::ping(ip, 1500))
+}
+
+#[tauri::command(async)]
+pub fn gpu_sensors() -> win::gpu::GpuSensors {
+    win::gpu::read()
+}
+
+#[tauri::command(async)]
+pub fn disks_info() -> Vec<win::storage::DiskInfo> {
+    win::storage::disks()
+}
+
+#[tauri::command]
+pub fn gaming_session() -> crate::widgetdata::Session {
+    crate::widgetdata::session()
+}
+
+#[tauri::command(async)]
+pub fn wallpaper_info() -> Value {
+    win::com_init_mta();
+    let w = win::desktop::wallpapers().unwrap_or_default();
+    json!(w
+        .iter()
+        .map(|w| json!({"path": w.path, "width": w.right - w.left, "height": w.bottom - w.top}))
+        .collect::<Vec<_>>())
+}
+
+// ---------------------------------------------------------------- profiles
+
+#[tauri::command]
+pub fn profile_templates(app: AppHandle) -> Vec<glasswork_core::profiles::DesktopProfile> {
+    let s = app.state::<AppState>().settings.read().clone();
+    glasswork_core::profiles::templates(&s)
+}
+
+/// Saves the current desktop as a profile (replacing one with that name).
+#[tauri::command]
+pub fn profile_save(app: AppHandle, name: String, icon: String) -> R<Settings> {
+    mutate(&app, |s| {
+        let p = glasswork_core::profiles::capture(s, &name, &icon);
+        if p.name.trim().is_empty() {
+            return;
+        }
+        s.profiles.retain(|x| x.name != p.name);
+        s.active_profile = p.name.clone();
+        s.profiles.push(p);
+    })
+}
+
+/// Switches to a saved profile, or to a template when `template` is true.
+/// Unsaved changes to the active profile are kept in it first.
+#[tauri::command]
+pub fn profile_apply(app: AppHandle, name: String, template: Option<bool>) -> R<Settings> {
+    let cur = app.state::<AppState>().settings.read().clone();
+    let p = if template.unwrap_or(false) {
+        glasswork_core::profiles::templates(&cur)
+            .into_iter()
+            .find(|p| p.name == name)
+    } else {
+        cur.profiles.iter().find(|p| p.name == name).cloned()
+    };
+    let Some(p) = p else {
+        return Err(format!("No profile named {name}"));
+    };
+    mutate(&app, |s| {
+        let active = s.active_profile.clone();
+        if let Some(i) = s.profiles.iter().position(|x| x.name == active) {
+            let snap = glasswork_core::profiles::capture(s, &active, &s.profiles[i].icon);
+            s.profiles[i] = snap;
+        }
+        glasswork_core::profiles::apply(s, &p);
+        if template.unwrap_or(false) && !s.profiles.iter().any(|x| x.name == p.name) {
+            s.profiles.push(p.clone());
+        }
+    })
+}
+
+#[tauri::command]
+pub fn profile_delete(app: AppHandle, name: String) -> R<Settings> {
+    mutate(&app, |s| {
+        s.profiles.retain(|p| p.name != name);
+        if s.active_profile == name {
+            s.active_profile.clear();
+        }
+    })
 }
 
 #[tauri::command]

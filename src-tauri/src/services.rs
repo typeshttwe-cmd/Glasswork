@@ -225,6 +225,8 @@ fn slow_loop(app: AppHandle) {
     let mut last_screen_check = Instant::now();
     let mut last_privacy_check = Instant::now() - Duration::from_secs(60);
     let mut last_privacy = win::privacy::Privacy::default();
+    let mut last_session = Instant::now();
+    let mut last_reminders = Instant::now() - Duration::from_secs(60);
     loop {
         let state = app.state::<AppState>();
         if state.quitting.load(Ordering::Relaxed) {
@@ -232,6 +234,17 @@ fn slow_loop(app: AppHandle) {
         }
         let s = state.settings.read().clone();
         let control_open = state.control_visible.load(Ordering::Relaxed);
+
+        // Fullscreen (gaming) session time, for the session widget.
+        if last_session.elapsed() >= Duration::from_secs(2) {
+            last_session = Instant::now();
+            crate::widgetdata::track_session();
+        }
+        // Reminders that came due.
+        if last_reminders.elapsed() >= Duration::from_secs(20) {
+            last_reminders = Instant::now();
+            crate::widgetdata::deliver_reminders(&app);
+        }
 
         // Microphone and camera in use (island indicator).
         if s.island.enabled
