@@ -18,11 +18,46 @@
   let presets = $state<{ name: string; modified: number }[]>([]);
   let name = $state("");
 
+  type ThemeFile = { file: string; theme: { name: string; description: string; author: string; swatch: string[] } };
+  let files = $state<ThemeFile[]>([]);
+  let exportName = $state("");
+
   const loadPresets = async () => (presets = await call("presets_list"));
+  const loadFiles = async () => (files = (await call<ThemeFile[]>("theme_files")) ?? []);
   onMount(async () => {
     themes = await call<Theme[]>("themes_list");
     loadPresets();
+    loadFiles();
   });
+
+  async function pickFile(file: string) {
+    try {
+      replaceDraft(await call<Settings>("theme_file_preview", { settings: $state.snapshot(d), file }));
+    } catch (e) {
+      notify(String(e), "error");
+    }
+  }
+
+  async function installFile() {
+    try {
+      const n = await call<string | null>("theme_file_install");
+      if (n) {
+        notify(`Installed ${n}`, "ok");
+        loadFiles();
+      }
+    } catch (e) {
+      notify(String(e), "error");
+    }
+  }
+
+  async function exportTheme() {
+    try {
+      const p = await call<string | null>("theme_export", { settings: $state.snapshot(d), name: exportName });
+      if (p) notify(`Theme saved to ${p}`, "ok");
+    } catch (e) {
+      notify(String(e), "error");
+    }
+  }
 
   async function pickTheme(id: string) {
     replaceDraft(await call<Settings>("theme_preview", { settings: $state.snapshot(d), id }));
@@ -96,6 +131,30 @@
   </div>
 </Group>
 
+<Group title="Community themes" note="Theme files only change how things look: colors, glass, the Dock's style and the island's style. They can never change your Dock items, widgets, shortcuts or commands.">
+  {#if files.length}
+    <div class="themes">
+      {#each files as f (f.file)}
+        <div class="tf">
+          <button class="theme" onclick={() => pickFile(f.file)}>
+            <span class="sw" style="background: linear-gradient(135deg, {f.theme.swatch?.[0] ?? '#333'} 50%, {f.theme.swatch?.[1] ?? '#0a84ff'} 50%)"></span>
+            <b>{f.theme.name}</b>
+            <small>{f.theme.description || (f.theme.author ? `by ${f.theme.author}` : f.file)}</small>
+          </button>
+          <button class="icon-btn del" title="Delete theme file" onclick={async () => { await call("theme_file_delete", { file: f.file }); loadFiles(); }}><Icon name="trash" size={12} /></button>
+        </div>
+      {/each}
+    </div>
+  {/if}
+  <Row label="Install a theme file" desc="A .json theme someone shared, or one you exported.">
+    <button class="btn" onclick={installFile}>Install…</button>
+  </Row>
+  <Row label="Share the current look" desc="Saves the colors, glass and styles shown in the preview as a theme file.">
+    <input class="field" placeholder="Theme name" bind:value={exportName} style="width:150px" />
+    <button class="btn" onclick={exportTheme}>Export…</button>
+  </Row>
+</Group>
+
 <Group title="Presets" note={dirty ? "Presets save the applied settings. Apply your changes first to include them." : "A preset is a snapshot of every Glasswork setting, including your dock and widgets."}>
   {#each presets as p}
     <Row label={p.name} desc={`Saved ${new Date(p.modified * 1000).toLocaleString()}`}>
@@ -123,6 +182,21 @@
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
     gap: 10px;
     padding: 10px;
+  }
+  .tf {
+    position: relative;
+    display: grid;
+  }
+  .tf .del {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 24px;
+    height: 24px;
+    opacity: 0;
+  }
+  .tf:hover .del {
+    opacity: 1;
   }
   .theme {
     display: flex;

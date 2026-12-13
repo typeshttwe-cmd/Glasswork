@@ -701,6 +701,8 @@ impl Default for Startup {
 pub struct ExtensionSettings {
     /// File names of extensions the user turned off.
     pub disabled: Vec<String>,
+    /// Fingerprints of extensions the user allowed to start programs.
+    pub approved: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

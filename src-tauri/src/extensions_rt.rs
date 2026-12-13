@@ -17,7 +17,15 @@ use tauri::{AppHandle, Manager};
 #[serde(rename_all = "camelCase")]
 pub struct LoadedExtension {
     pub file: String,
+    /// On, and (if it starts programs) approved in its current form.
     pub enabled: bool,
+    /// Turned on by the user (may still wait for approval).
+    pub switched_on: bool,
+    /// Starts programs and has not been approved in its current form.
+    pub needs_approval: bool,
+    pub fingerprint: String,
+    /// What it would start: shown when asking for approval.
+    pub programs: Vec<String>,
     pub error: Option<String>,
     pub manifest: Option<Manifest>,
 }
@@ -38,8 +46,18 @@ pub fn load_all(dir: &Path, s: &Settings) -> Vec<LoadedExtension> {
             let parsed = std::fs::read_to_string(e.path())
                 .map_err(|e| e.to_string())
                 .and_then(|t| Manifest::parse(&t));
+            let switched_on = !s.extensions.disabled.contains(&file);
+            let (fingerprint, programs) = match &parsed {
+                Ok(m) => (m.fingerprint(&file), m.programs()),
+                Err(_) => (String::new(), Vec::new()),
+            };
+            let needs_approval = !programs.is_empty() && !s.extensions.approved.contains(&fingerprint);
             LoadedExtension {
-                enabled: !s.extensions.disabled.contains(&file),
+                enabled: switched_on && parsed.is_ok() && !needs_approval,
+                switched_on,
+                needs_approval,
+                fingerprint,
+                programs,
                 file,
                 error: parsed.as_ref().err().cloned(),
                 manifest: parsed.ok(),

@@ -142,6 +142,7 @@ pub fn pick_path(app: AppHandle, kind: String) -> Option<String> {
             .add_filter("Apps and shortcuts", &["exe", "lnk", "url", "bat", "cmd"])
             .pick_file(),
         "folder" => d.pick_folder(),
+        "json" => d.add_filter("Glasswork extension or theme", &["json"]).pick_file(),
         _ => d.pick_file(),
     };
     // Let the dashboard preview a chosen video before it is applied.
@@ -877,4 +878,128 @@ pub fn system_info() -> Value {
         "gpu": names.gpu,
         "cores": names.cores,
     })
+}
+
+/// Allows an extension to start programs, pinned to its current contents.
+#[tauri::command]
+pub fn extension_approve(app: AppHandle, file: String, fingerprint: String) -> R<Settings> {
+    let s = app.state::<AppState>().settings.read().clone();
+    let ext = extensions_rt::load_all(&extensions_rt::dir(&app), &s)
+        .into_iter()
+        .find(|e| e.file == file)
+        .ok_or("That extension is no longer in the folder.")?;
+    if ext.fingerprint != fingerprint {
+        return Err("The extension changed since you reviewed it. Review it again.".into());
+    }
+    mutate(&app, |s| {
+        if !s.extensions.approved.contains(&fingerprint) {
+            s.extensions.approved.push(fingerprint);
+        }
+        s.extensions.disabled.retain(|f| f != &file);
+    })
+}
+
+#[tauri::command]
+pub fn extension_revoke(app: AppHandle, fingerprint: String) -> R<Settings> {
+    mutate(&app, |s| s.extensions.approved.retain(|f| f != &fingerprint))
+}
+
+/// Copies a manifest into the extensions folder after checking it parses.
+/// Nothing it describes runs until the user approves it.
+#[tauri::command]
+pub fn extension_install(app: AppHandle, path: String) -> R<String> {
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    glasswork_core::extensions::Manifest::parse(&text)?;
+    let name = std::path::Path::new(&path)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .filter(|n| n.to_lowercase().ends_with(".json"))
+        .ok_or("Choose a .json extension file.")?;
+    let dir = extensions_rt::dir(&app);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let dest = dir.join(&name);
+    if dest.exists() {
+        return Err(format!("An extension named {name} is already installed."));
+    }
+    std::fs::write(&dest, text).map_err(|e| e.to_string())?;
+    Ok(name)
+}
+
+// ---------------------------------------------------------- community themes
+
+fn themes_dir(app: &AppHandle) -> std::path::PathBuf {
+    app.state::<AppState>().data_dir.join("themes")
+}
+
+/// Theme files in the themes folder: (file name, theme).
+#[tauri::command(async)]
+pub fn theme_files(app: AppHandle) -> Vec<Value> {
+    let dir = themes_dir(&app);
+    let mut out: Vec<Value> = std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().extension().map(|x| x == "json").unwrap_or(false))
+        .filter_map(|e| {
+            let t = std::fs::read_to_string(e.path()).ok()?;
+            let f: themes::ThemeFile = serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()?;
+            Some(json!({"file": e.file_name().to_string_lossy(), "theme": f}))
+        })
+        .collect();
+    out.sort_by(|a, b| a["theme"]["name"].as_str().cmp(&b["theme"]["name"].as_str()));
+    out
+}
+
+/// Returns `settings` with a theme file applied (preview; not saved).
+#[tauri::command(async)]
+pub fn theme_file_preview(app: AppHandle, mut settings: Settings, file: String) -> R<Settings> {
+    let name = std::path::Path::new(&file).file_name().ok_or("Bad file name")?.to_owned();
+    let t = std::fs::read_to_string(themes_dir(&app).join(name)).map_err(|e| e.to_string())?;
+    let f: themes::ThemeFile = serde_json::from_str(t.trim_start_matches('\u{feff}')).map_err(|e| format!("Not a theme file: {e}"))?;
+    if themes::apply_theme_file(&mut settings, &f) == 0 {
+        return Err("This theme file has no values Glasswork can use.".into());
+    }
+    Ok(settings)
+}
+
+/// Copies a theme file into the themes folder after checking it.
+#[tauri::command(async)]
+pub fn theme_file_install(app: AppHandle) -> R<Option<String>> {
+    let Some(path) = rfd::FileDialog::new()
+        .set_title("Install a Glasswork theme")
+        .add_filter("Glasswork theme", &["json"])
+        .pick_file()
+    else {
+        return Ok(None);
+    };
+    let t = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let f: themes::ThemeFile = serde_json::from_str(t.trim_start_matches('\u{feff}')).map_err(|e| format!("Not a theme file: {e}"))?;
+    let dir = themes_dir(&app);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let name = path.file_name().map(|n| n.to_owned()).ok_or("Bad file name")?;
+    std::fs::write(dir.join(&name), t).map_err(|e| e.to_string())?;
+    Ok(Some(f.name))
+}
+
+#[tauri::command(async)]
+pub fn theme_file_delete(app: AppHandle, file: String) -> R<()> {
+    let name = std::path::Path::new(&file).file_name().ok_or("Bad file name")?.to_owned();
+    std::fs::remove_file(themes_dir(&app).join(name)).map_err(|e| e.to_string())
+}
+
+/// Saves the look of `settings` as a shareable theme file.
+#[tauri::command(async)]
+pub fn theme_export(settings: Settings, name: String) -> R<Option<String>> {
+    let name = if name.trim().is_empty() { "My Theme".to_string() } else { name.trim().to_string() };
+    let Some(path) = rfd::FileDialog::new()
+        .set_title("Export theme")
+        .set_file_name(format!("{name}.json"))
+        .add_filter("Glasswork theme", &["json"])
+        .save_file()
+    else {
+        return Ok(None);
+    };
+    let f = themes::export_theme(&settings, &name);
+    std::fs::write(&path, serde_json::to_vec_pretty(&f).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    Ok(Some(path.to_string_lossy().to_string()))
 }

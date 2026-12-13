@@ -2,7 +2,7 @@
 //! applied on top of the user's current settings (it never touches their
 //! dock items, widgets or commands).
 
-use crate::settings::{BlurLevel, DockTheme, IslandStyle, Settings, ThemeMode};
+use crate::settings::{BlurLevel, DockTheme, IslandStyle, Material, Settings, ThemeMode};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
@@ -60,6 +60,7 @@ pub fn apply_theme(settings: &mut Settings, id: &str) -> bool {
     match id {
         "tahoe" => {
             a.theme = ThemeMode::System;
+            a.material = Material::Liquid;
             a.accent = "#0a84ff".into();
             a.glass_opacity = 0.42;
             a.blur = BlurLevel::Strong;
@@ -72,6 +73,7 @@ pub fn apply_theme(settings: &mut Settings, id: &str) -> bool {
         }
         "sequoia" => {
             a.theme = ThemeMode::Dark;
+            a.material = Material::Acrylic;
             a.accent = "#ff9f0a".into();
             a.glass_opacity = 0.55;
             a.blur = BlurLevel::Strong;
@@ -84,6 +86,7 @@ pub fn apply_theme(settings: &mut Settings, id: &str) -> bool {
         }
         "graphite" => {
             a.theme = ThemeMode::Dark;
+            a.material = Material::Mica;
             a.accent = "#8e8e93".into();
             a.glass_opacity = 0.62;
             a.blur = BlurLevel::Light;
@@ -96,6 +99,7 @@ pub fn apply_theme(settings: &mut Settings, id: &str) -> bool {
         }
         "daylight" => {
             a.theme = ThemeMode::Light;
+            a.material = Material::Liquid;
             a.accent = "#34c759".into();
             a.glass_opacity = 0.5;
             a.blur = BlurLevel::Strong;
@@ -108,6 +112,7 @@ pub fn apply_theme(settings: &mut Settings, id: &str) -> bool {
         }
         "aurora" => {
             a.theme = ThemeMode::Dark;
+            a.material = Material::Liquid;
             a.accent = "#bf5af2".into();
             a.glass_opacity = 0.38;
             a.blur = BlurLevel::Strong;
@@ -120,6 +125,7 @@ pub fn apply_theme(settings: &mut Settings, id: &str) -> bool {
         }
         "minimal" => {
             a.theme = ThemeMode::System;
+            a.material = Material::Solid;
             a.accent = "#636366".into();
             a.glass_opacity = 0.9;
             a.blur = BlurLevel::Off;
@@ -137,6 +143,87 @@ pub fn apply_theme(settings: &mut Settings, id: &str) -> bool {
     true
 }
 
+// ------------------------------------------------------------ theme files
+
+/// The settings a theme file may change: looks only. Dock items, widgets,
+/// commands, hotkeys, wallpaper paths and everything else are never taken
+/// from a theme file, so a shared theme cannot rearrange or run anything.
+const THEME_KEYS: &[(&str, &[&str])] = &[
+    (
+        "appearance",
+        &[
+            "theme", "accent", "useSystemAccent", "glassOpacity", "blur", "cornerRadius", "dynamicLighting",
+            "refraction", "animationSpeed", "material", "tint", "tintStrength", "shadow", "border",
+        ],
+    ),
+    ("dock", &["theme", "opacity", "iconSize", "magnification", "magnifyScale", "magnifyRange", "launchAnimation", "labels"]),
+    ("island", &["style", "color", "opacity", "animation", "width", "expandedWidth"]),
+    ("menubar", &["opacity", "height"]),
+    ("widgets", &["opacity"]),
+];
+
+/// A shareable theme: `{ "name", "description", "swatch", "values": { "appearance": {...}, ... } }`.
+#[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemeFile {
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub swatch: Vec<String>,
+    pub values: serde_json::Value,
+}
+
+/// Applies the allowed values of a theme file. Returns how many values were
+/// taken; anything outside the allowed list is ignored.
+pub fn apply_theme_file(settings: &mut Settings, file: &ThemeFile) -> usize {
+    let Ok(mut cur) = serde_json::to_value(&*settings) else { return 0 };
+    let mut n = 0;
+    for (section, keys) in THEME_KEYS {
+        let (Some(src), Some(dst)) = (file.values.get(section), cur.get_mut(*section)) else { continue };
+        for k in *keys {
+            if let Some(v) = src.get(*k) {
+                dst[*k] = v.clone();
+                n += 1;
+            }
+        }
+    }
+    match serde_json::from_value::<Settings>(cur) {
+        Ok(mut s) => {
+            s.sanitize();
+            s.appearance.theme_preset = "custom".into();
+            *settings = s;
+            n
+        }
+        Err(_) => 0,
+    }
+}
+
+/// The current look as a theme file.
+pub fn export_theme(settings: &Settings, name: &str) -> ThemeFile {
+    let cur = serde_json::to_value(settings).unwrap_or_default();
+    let mut values = serde_json::Map::new();
+    for (section, keys) in THEME_KEYS {
+        let mut m = serde_json::Map::new();
+        for k in *keys {
+            if let Some(v) = cur.get(*section).and_then(|s| s.get(*k)) {
+                m.insert((*k).to_string(), v.clone());
+            }
+        }
+        values.insert((*section).to_string(), serde_json::Value::Object(m));
+    }
+    let tint = if settings.appearance.tint.is_empty() { "#1d1d1f".to_string() } else { settings.appearance.tint.clone() };
+    ThemeFile {
+        name: name.to_string(),
+        description: String::new(),
+        author: String::new(),
+        swatch: vec![tint, settings.appearance.accent.clone()],
+        values: serde_json::Value::Object(values),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,5 +239,32 @@ mod tests {
             assert_eq!(s.sanitize(), 0, "theme {} produced out-of-range values", t.id);
         }
         assert!(!apply_theme(&mut Settings::default(), "nope"));
+    }
+
+    #[test]
+    fn theme_files_change_looks_only() {
+        let file: ThemeFile = serde_json::from_str(
+            r##"{"name":"X","values":{"appearance":{"accent":"#ff0000","material":"mica"},
+            "dock":{"opacity":0.3,"items":[],"hideTaskbar":false},"spotlight":{"hotkey":"Ctrl+A"}}}"##,
+        )
+        .unwrap();
+        let mut s = Settings::default();
+        let items = s.dock.items.len();
+        assert_eq!(apply_theme_file(&mut s, &file), 3);
+        assert_eq!(s.appearance.accent, "#ff0000");
+        assert_eq!(s.appearance.material, Material::Mica);
+        assert_eq!(s.dock.items.len(), items);
+        assert!(s.dock.hide_taskbar);
+        assert_ne!(s.spotlight.hotkey, "Ctrl+A");
+    }
+
+    #[test]
+    fn export_round_trips() {
+        let mut s = Settings::default();
+        s.appearance.accent = "#123456".into();
+        let f = export_theme(&s, "Mine");
+        let mut d = Settings::default();
+        apply_theme_file(&mut d, &f);
+        assert_eq!(d.appearance.accent, "#123456");
     }
 }

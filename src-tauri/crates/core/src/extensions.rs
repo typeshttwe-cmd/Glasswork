@@ -55,6 +55,41 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    /// What this extension can start on the computer: island module
+    /// programs, and command targets that are not web addresses. Empty
+    /// means it only opens web pages.
+    pub fn programs(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .island_modules
+            .iter()
+            .map(|m| {
+                let args = m.args.join(" ");
+                format!("{} {}", m.program, args).trim().to_string() + &format!(" (every {}s)", m.interval_secs)
+            })
+            .collect();
+        for c in &self.commands {
+            let t = c.target.trim().to_lowercase();
+            if !(t.starts_with("https://") || t.starts_with("http://")) {
+                out.push(format!("{} {}", c.target, c.args).trim().to_string());
+            }
+        }
+        out
+    }
+
+    /// A fingerprint of everything the extension can do. Approval is tied
+    /// to it, so editing the file (or replacing it with another of the same
+    /// name) needs approval again.
+    pub fn fingerprint(&self, file: &str) -> String {
+        let body = serde_json::to_string(&(file, &self.commands, &self.island_modules)).unwrap_or_default();
+        // FNV-1a, 64-bit: stable across versions and platforms.
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in body.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        format!("{h:016x}")
+    }
+
     pub fn parse(text: &str) -> Result<Self, String> {
         let mut m: Manifest = serde_json::from_str(text).map_err(|e| e.to_string())?;
         if m.name.trim().is_empty() {
@@ -134,5 +169,31 @@ mod tests {
         assert!(match_command("ghost", &cmds).is_none());
         assert_eq!(expand_target("C:\\x\\{query}.txt", "a b"), "C:\\x\\a b.txt");
         assert_eq!(url_encode("c++ & ü"), "c%2B%2B+%26+%C3%BC");
+    }
+}
+
+#[cfg(test)]
+mod approval_tests {
+    use super::*;
+
+    const M: &str = r#"{"name":"T","commands":[{"keyword":"w","title":"Wiki","target":"https://w.org/?q={query}"}],"islandModules":[{"id":"a","title":"A","program":"hostname"}]}"#;
+
+    #[test]
+    fn web_commands_are_not_programs_but_modules_are() {
+        let m = Manifest::parse(M).unwrap();
+        let p = m.programs();
+        assert_eq!(p.len(), 1);
+        assert!(p[0].starts_with("hostname"));
+    }
+
+    #[test]
+    fn fingerprint_changes_with_content_and_name() {
+        let m = Manifest::parse(M).unwrap();
+        let a = m.fingerprint("x.json");
+        assert_eq!(a, m.fingerprint("x.json"));
+        assert_ne!(a, m.fingerprint("y.json"));
+        let mut m2 = m.clone();
+        m2.island_modules[0].program = "evil.exe".into();
+        assert_ne!(a, m2.fingerprint("x.json"));
     }
 }

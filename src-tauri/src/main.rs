@@ -265,6 +265,14 @@ fn main() {
             commands::icon_pack_list,
             commands::drives_list,
             commands::system_info,
+            commands::extension_approve,
+            commands::extension_revoke,
+            commands::extension_install,
+            commands::theme_files,
+            commands::theme_file_preview,
+            commands::theme_file_install,
+            commands::theme_file_delete,
+            commands::theme_export,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
