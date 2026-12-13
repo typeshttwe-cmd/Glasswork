@@ -1,0 +1,54 @@
+# Testing Glasswork
+
+Glasswork changes the desktop a person is using, so it is tested in layers, from pure logic to the real app on an isolated desktop, without touching the tester's own session.
+
+## 1. Automated
+
+```powershell
+cd src-tauri
+cargo test --workspace    # core logic, Win32 helpers, Stage Manager geometry, notification history
+cargo clippy --workspace
+cd ..
+npm run check             # Svelte + TypeScript
+```
+
+Covered by unit tests: settings defaults, migration (v1 → v3 taskbar default, v2 → v3 Launchpad tile) and sanitizing; the atomic store and backups; presets; themes and theme files (look-only whitelist, export round trip); calculator; unit conversion; duration parsing; fuzzy matching; extension manifests, program detection and approval fingerprints; Stage Manager snap rectangles (halves, quarters, thirds, center, DWM frame compensation); notification history.
+
+## 2. UI in a browser
+
+`npm run dev` serves every page at `http://localhost:5288/<page>.html` with a mock backend (`src/lib/dev/mock.ts`). `window.__mock.emit(event, payload)` pushes events (media, volume, timers, privacy) and `window.__mock.settings()` edits settings live. Used for layout, theming and interaction checks of the menu bar, island, Dock, widgets, Launchpad, Notification Center, Stage Manager, Spotlight and dashboard.
+
+## 3. The real app, isolated
+
+Run the debug build on a **separate, never-shown Win32 desktop** with a throwaway profile and sandbox mode:
+
+- `GLASSWORK_DATA_DIR` points at an empty scratch folder, so the real settings and journal are untouched.
+- `GLASSWORK_SANDBOX=1` turns off every change outside Glasswork's own windows: taskbar, AppBar reservation, startup entry, wallpaper, cursors, global shortcuts and the watchdog.
+- The process starts on its own desktop (`CreateDesktop("GWTest")` + `CreateProcess` with `lpDesktop = "WinSta0\GWTest"`), so its windows never cover the tester's screen and the mouse and keyboard are never used.
+- Pages are driven through the WebView2 DevTools protocol (debug builds listen on port 9333): call commands with `window.__TAURI_INTERNALS__.invoke`, read the DOM, take screenshots.
+- Window state is read with `EnumDesktopWindows` on the test desktop: visibility, rectangles, extended styles.
+- The run ends with `glasswork.exe --quit`, sent on the same desktop.
+
+### Checked this way for 2.0
+| Area | Result |
+| --- | --- |
+| Startup | Menu bar, island, Dock, Dock plate, widgets and dashboard created; overlays topmost, no-activate, layered. |
+| Menu bar | Renders front app, status items, date and time at 30 px. |
+| Launchpad | Built on first open (this found and fixed the first-open freeze), full app grid paged with dots, tool window while visible. |
+| Notification Center | Date, now playing (live from the system), calendar; Focus on → timer finish recorded in history → Focus off. |
+| Stage Manager | Opens; window list empty on the test desktop (no other apps run there). Snap geometry is covered by unit tests. |
+| Dock › Spotlight button | Opens Spotlight focused, with recent files. |
+| Spotlight | Units (`5 km to mi` = 3.1069 mi, `100 f in c` = 37.7778 °C), math (`2^10` = 1,024). |
+| Settings apply | Menu bar off/on round trip; windows return. |
+| Quit | `--quit` exits, no processes left, journal empty. |
+
+## 4. Manual checks before a release (on a test account)
+
+These change the real desktop, so they belong on a separate Windows user account or a virtual machine:
+
+1. Dock with "Hide the Windows taskbar": the taskbar hides; Quit brings it back with the original auto-hide choice.
+2. End `glasswork.exe` in Task Manager: the watchdog shows the taskbar within a second.
+3. Menu bar "Reserve space": maximized windows stop below it; Quit releases the space.
+4. Fullscreen game or video: overlays step aside and come back.
+5. Two monitors with different scaling: Dock, island and menu bar on the chosen display at the right size.
+6. Install over 1.0.4, then uninstall: settings migrate, the taskbar is restored, the startup entry is removed.

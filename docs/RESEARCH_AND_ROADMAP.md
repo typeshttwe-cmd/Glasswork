@@ -50,14 +50,20 @@ Other open-source projects consulted for technique: `tauri-apps/window-vibrancy`
 
 ## 4. Roadmap
 
-**2.0 (this release)** — stability first:
-- Window manager with desired-state reconciliation, z-order bands, focus rules, DPI and multi-monitor handling, crash watchdog.
-- Liquid Glass theme engine shared by every surface.
-- Menu bar (AppBar), Launchpad, Notification Center, Stage Manager window groups.
-- Island 2.0 (stopwatch, network, mic/camera, focus), Dock 2.0 (downloads stack, recent apps, profiles), Widgets 2.0 (disk, layouts/profiles, per-widget tint), Spotlight 2.0 (units, clipboard history, recent files, result actions).
-- Extension manifest v2: widgets, island modules, dock items, Spotlight commands, menu bar items, themes — declarative only.
+**2.0 (this release)** — stability first. Shipped:
+- Window manager with desired-state reconciliation, z-order bands and focus rules; crash watchdog; sandbox mode for isolated testing.
+- Liquid Glass engine (materials, tint, edge, shadow) shared by every surface.
+- Menu bar (AppBar), Launchpad, Notification Center with Focus, Stage Manager window groups and snapping.
+- Island 2.0 (stopwatch, network, mic/camera, Focus, color, width, animation), Dock 2.0 (stacks, Launchpad tile, icon packs, layouts), Widgets 2.0 (Storage, About This PC, layouts, opacity), Spotlight 2.0 (units, clipboard history, recent files).
+- Extension approval pinned to file contents; community theme files limited to look-related settings.
+
+Planned in the 2.0 research but moved to later, to keep this release stable:
+- Recent apps in the Dock (the setting exists but is not shown yet).
+- Extension manifest v2 (widgets, Dock items, menu bar items from extensions). 2.0 extensions provide Spotlight commands and island modules.
+- Per-widget tint.
 
 **Later:**
+- The items moved from 2.0 above.
 - Sparse package identity to read other apps' notifications (with consent).
 - Per-monitor Docks and menu bars.
 - Signed community theme gallery.

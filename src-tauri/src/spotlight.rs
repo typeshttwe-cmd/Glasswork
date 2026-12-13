@@ -549,7 +549,9 @@ pub fn search(app: &AppHandle, query: &str) -> Vec<Item> {
     }
 
     // Built-in actions and Windows settings pages.
-    for b in BUILTINS {
+    // Lock, sleep, restart, shut down, sign out and the like can be turned
+    // off as a group (Settings > Spotlight > System commands).
+    for b in BUILTINS.iter().filter(|_| s.spotlight.system_commands) {
         if let Some(sc) = best_score(q, &[b.title, b.keywords]) {
             items.push(Item {
                 kind: "action".into(),

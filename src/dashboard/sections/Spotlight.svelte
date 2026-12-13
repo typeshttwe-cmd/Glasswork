@@ -43,6 +43,9 @@
   <Row label="Unit conversion" desc='Lengths, weights, volumes, temperatures, data sizes, speeds and more: "5 km to mi", "100 f in c".'>
     <Toggle bind:value={d.spotlight.unitConversion} />
   </Row>
+  <Row label="System commands" desc="Lock, Sleep, Restart, Shut Down, Sign Out, Empty Recycle Bin and Dark Mode. Restart, Shut Down and Sign Out ask for a second Enter.">
+    <Toggle bind:value={d.spotlight.systemCommands} />
+  </Row>
   <Row label="Recent files" desc="Shows recently opened files before you type, and finds them by name.">
     <Toggle bind:value={d.spotlight.recentFiles} />
   </Row>

@@ -1,0 +1,52 @@
+# Changelog
+
+All notable changes to Glasswork. Versions follow [Semantic Versioning](https://semver.org).
+
+## 2.0.0 — 2026-12-13
+
+A stability-first overhaul: one window manager owns every overlay, a watchdog protects the taskbar, and six new surfaces join the desktop.
+
+### Reliability
+- **Window lifecycle manager** (`winmgr`). Overlays (menu bar, island, Dock, widgets, wallpaper) are shown, hidden, ordered and made click-through in one place, directly through Win32, and a reconciler compares the wanted state with what Windows reports every second and repairs drift. This removes the 1.x class of bugs where an overlay vanished or stayed hidden after a hover, a fullscreen game or a settings change.
+- **Crash watchdog.** A small companion process waits for Glasswork to exit. If Glasswork ends without cleaning up (crash, Task Manager), the watchdog brings the taskbar back immediately instead of at the next start.
+- **No more freeze when a panel opens for the first time.** Launchpad, Notification Center, Stage Manager and the other panels are now built off the event loop when they are first opened from a shortcut or the tray; before, the first open could hang the whole app.
+- Panels keep the tool-window style after they are shown, so they never appear in Alt+Tab or the taskbar.
+- **Sandbox mode** (`GLASSWORK_SANDBOX=1`) for testing: Glasswork changes nothing outside its own windows and data folder.
+- Settings schema v3 with migration from 1.x (adds the Launchpad tile to existing Docks). Every new value is range-checked on load.
+- The installer closes a running Glasswork before upgrading and before uninstalling.
+
+### New
+- **Menu bar**: front app name, Launchpad, status items (Wi-Fi, volume, battery, Bluetooth, CPU), Spotlight, date and time. Reserves screen space as a standard AppBar (optional), removed on exit.
+- **Launchpad**: every installed app in a paged grid with search, keyboard navigation, drag to arrange, folders, optional category grouping, Keep in Dock and Hide.
+- **Notification Center**: date, now playing, history of Glasswork's activity, calendar, weather, and **Focus** (mutes island alerts, keeps them in the list).
+- **Stage Manager**: save open windows and their positions as named groups and restore a group in one click; snap the front window to halves, quarters, thirds, center or full, with optional `Ctrl+Alt` shortcuts (off by default).
+- **Liquid Glass engine**: materials (Liquid, Acrylic with grain, Mica, Solid), tint and tint strength, edge highlight and shadow depth, applied to every surface from one place.
+- **Community themes**: install, export and delete theme files. A theme file can only change look-related settings.
+
+### Improved
+- **Dynamic Island**: stopwatch with laps, network page, microphone/camera-in-use and Focus dots, color, opacity, expanded width and animation style (spring, smooth, snappy).
+- **Dock**: stacks (Downloads opens as a grid of its newest files), Launchpad tile, icon packs, magnification range, saved layouts.
+- **Widgets**: Storage and About This PC widgets, saved layouts, card opacity.
+- **Spotlight**: unit conversion (`5 km to mi`, `100 f in c`), recent files before you type, clipboard history (off by default, memory only, skips content marked private), a switch for system commands. Launchpad and recent-file results no longer list documentation links, uninstallers or settings-page URIs.
+- **Extensions**: an extension that can start a program stays off until you review and allow it; the approval is tied to the file's exact contents.
+- Windows 11 is reported as Windows 11 (Windows still reports itself as 10 to older APIs).
+
+### Known limits
+- Other apps' notifications need package identity; the Notification Center shows Glasswork's own activity.
+- Microphone and camera dots are best effort.
+- Virtual desktops cannot be switched through a public API, so Stage Manager groups work on the current desktop.
+
+## 1.0.4
+- Panels paint their own glass (Spotlight was see-through on some systems); the Dock's blur plate repairs itself; `--spotlight` opens Spotlight from the command line; the Dock's Spotlight button works.
+
+## 1.0.3
+- The Dock is clickable again; a transparent Dock no longer turns black.
+
+## 1.0.2
+- Overlays no longer vanish when the pointer hovers over widgets or the island.
+
+## 1.0.1
+- Overlays no longer get stuck hidden; the Dock hides the Windows taskbar (restored on exit).
+
+## 1.0.0
+- First release: Dynamic Island, Dock, desktop widgets, Control Center, Spotlight, animated wallpapers, themes, presets and extensions.

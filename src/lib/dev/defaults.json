@@ -267,7 +267,8 @@
     "firstRunDone": false
   },
   "extensions": {
-    "disabled": []
+    "disabled": [],
+    "approved": []
   },
   "cursors": {
     "schemeFolder": "",
@@ -315,7 +316,7 @@
   "stage": {
     "enabled": true,
     "hotkey": "Alt+Shift+S",
-    "snapHotkeys": true,
+    "snapHotkeys": false,
     "gap": 8.0,
     "groups": [],
     "minimizeOthers": true

@@ -1,0 +1,68 @@
+# Glasswork architecture
+
+Glasswork is a Rust application on Tauri 2. Rust owns every system integration, all state and all decisions; the Svelte pages only draw what Rust sends them and call typed commands back. There is no Node, Python or Electron runtime.
+
+## Processes
+
+| Process | Purpose |
+| --- | --- |
+| `glasswork.exe` | The app: event loop, services, windows. Single instance: starting it again forwards the arguments (`--quit`, `--spotlight`, or open the dashboard). |
+| `glasswork.exe --watchdog <pid>` | Started by the app at launch, without a window. Waits for the app's process to end; if the restore journal shows the taskbar still changed, it puts the taskbar back and clears that entry. Does nothing after a clean exit. Not started in sandbox mode. |
+| `msedgewebview2.exe` (several) | The shared WebView2 browser process for all pages. |
+
+## Crates
+
+```
+src-tauri/crates/core   No Windows dependencies. Settings model, schema migration and sanitizing; atomic
+                        store with backup; presets; themes and theme files (whitelisted keys); calculator;
+                        unit conversion; duration parser; fuzzy matching; extension manifests and
+                        approval fingerprints. All unit tested.
+src-tauri/crates/win    Thin, safe wrappers over Win32/WinRT: media sessions, Core Audio, brightness, power,
+                        metrics, windows and placement, icons, app list, radios, Wi-Fi, wallpaper/WorkerW,
+                        taskbar, AppBar, cursors, DWM glass and native blur plates, fullscreen detection,
+                        clipboard listener, privacy (mic/camera), drives, process wait.
+src-tauri/src           The app.
+```
+
+### App modules
+
+| Module | Responsibility |
+| --- | --- |
+| `main.rs` | Builder, plugins, tray, single instance, `--watchdog`/`--quit` handling, setup and crash recovery, global shortcut dispatch, focus-loss handling for panels. |
+| `winmgr.rs` | **Window lifecycle manager.** Adopts overlay windows after Tauri creates them and from then on is the only code that shows, hides, orders or changes click-through for them, directly through Win32. Holds the desired state, and `reconcile` (about once a second) compares it with what Windows reports: hidden when it should be shown, lost topmost, lost overlay styles, taskbar visible while the Dock hides it. Also the hit-test thread that makes overlays click-through except over the regions their pages report, and the watchdog. |
+| `overlay.rs` | Creates windows (`ensure`/`build`), lays out overlays per monitor and DPI, and presents panels (Spotlight, Control Center, Launchpad, Notification Center, Stage Manager, dashboard). Windows are never built on the event-loop thread: building waits for the loop, so `ensure` hands that case to a worker thread and finishes the request there. |
+| `services.rs` | Background loops: media, volume, brightness, battery, metrics, downloads, radios, Recycle Bin, privacy, foreground app; pushes events to pages only when values change. Records activity into the notification history. |
+| `apply.rs` | Applies settings: geometry, glass, global shortcuts (one table, `hotkey_table`, used for registration and dispatch), and the Windows-side changes (taskbar, startup entry, wallpaper, cursors) with the restore journal. `restore_on_exit`. |
+| `dock.rs`, `spotlight.rs`, `stage.rs`, `notices.rs` | Feature logic for the Dock, Spotlight, Stage Manager (snap geometry, window groups) and the notification history. |
+| `extensions_rt.rs` | Loads extension manifests, checks approval fingerprints, runs approved island modules without a window. |
+| `commands.rs` | The typed command surface the pages call. |
+| `state.rs` | `AppState`: settings, store, journal, runtime state. |
+
+## Windows
+
+| Label | Kind | Notes |
+| --- | --- | --- |
+| `menubar`, `island`, `dock`, `widgets` | Overlays | Transparent, no focus, owned by `winmgr`. Click-through toggles `WS_EX_LAYERED | WS_EX_TRANSPARENT` together (a layered WebView2 window has an empty redirection surface and would never receive clicks otherwise). |
+| `wallpaper` | Desktop layer | Parented into WorkerW behind the icons. Pauses while a fullscreen or maximized window covers it. |
+| Dock plate | Native GDI window | Carries the DWM blur under the Dock, because DWM tint is invisible under a WebView2 page. |
+| `spotlight`, `control`, `launchpad`, `notifications`, `stage` | Panels | Tool windows (never in Alt+Tab); hidden when they lose focus. Built on first use. |
+| `dashboard` | Normal window | The settings app. |
+
+## Rules that keep the desktop safe
+
+1. **Record first, then change.** Every change to Windows (taskbar auto-hide, wallpaper, cursors) is written to `restore.json` before it is made. The taskbar, reserved screen space and animated wallpaper are temporary: they are undone on quit, by the watchdog after a crash, at the next start, by `--quit` and by the uninstaller. A picture wallpaper and a cursor scheme are the user's choices and stay after quitting; the recorded originals come back when the user switches the setting back.
+2. **Never patch or inject.** Only documented, reversible APIs: AppBar registration, `ABM_SETSTATE`, `ShowWindow` on the taskbar, `SetWindowPos` on other apps' windows (only when the user asks), registry values under HKCU.
+3. **Step aside for games.** Overlays hide for exclusive or borderless fullscreen apps and come back afterwards.
+4. **Consent for programs.** Extensions that can start a program need explicit approval, pinned to the file's contents. Theme files can only change look-related keys.
+5. **Private by default.** Clipboard history is off by default, memory only, and skips content marked private. Nothing is sent anywhere except the weather lookup (Open-Meteo, city only).
+
+## Pages
+
+Svelte 5 pages, one per window (`*.html` + `src/entries/*.ts`). Shared code in `src/lib`: `api.ts` (typed commands and settings), `live.svelte.ts` (settings and theme variables, including the glass engine's `glassVars`), `glass.css`. `npm run dev` serves them in a normal browser with a mock backend (`src/lib/dev/mock.ts`) for design work.
+
+## Data
+
+| Path | Contents |
+| --- | --- |
+| `%APPDATA%\Glasswork` (or `GLASSWORK_DATA_DIR`) | `settings.json` + `.bak`, `presets\`, `themes\`, `extensions\`, `restore.json`, `usage.json` |
+| `%LOCALAPPDATA%\Glasswork` | icon cache, WebView2 data, `glasswork.log` |

@@ -874,7 +874,7 @@ impl Default for Stage {
         Self {
             enabled: true,
             hotkey: "Alt+Shift+S".into(),
-            snap_hotkeys: true,
+            snap_hotkeys: false,
             gap: 8.0,
             groups: Vec::new(),
             minimize_others: true,
@@ -1035,6 +1035,22 @@ mod tests {
     fn unknown_fields_are_ignored() {
         let s: Settings = serde_json::from_str(r#"{"futureThing":1,"dock":{"zzz":2}}"#).unwrap();
         assert_eq!(s.dock, Dock::default());
+    }
+
+    #[test]
+    fn version_2_docks_gain_launchpad_once() {
+        let mut s = Settings::default();
+        s.version = 2;
+        s.dock.items.retain(|i| i.kind != DockItemKind::Launchpad);
+        let before = s.dock.items.len();
+        s.sanitize();
+        assert_eq!(s.dock.items.len(), before + 1);
+        assert_eq!(s.dock.items[0].kind, DockItemKind::Launchpad);
+        assert_eq!(s.version, SETTINGS_VERSION);
+        // Removing it afterwards is respected.
+        s.dock.items.remove(0);
+        s.sanitize();
+        assert!(!s.dock.items.iter().any(|i| i.kind == DockItemKind::Launchpad));
     }
 
     #[test]
