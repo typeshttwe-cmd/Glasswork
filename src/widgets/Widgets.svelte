@@ -168,7 +168,7 @@
 </script>
 
 {#if s && s.enabled}
-  <div class="layer" bind:this={root}>
+  <div class="layer" bind:this={root} style:--glass-a={live.effective ? String(0.12 + live.effective.widgets.opacity * 0.7) : undefined}>
     {#each s.items as w (w.id)}
       {@const b = boxOf(w)}
       <!-- svelte-ignore a11y_no_static_element_interactions -->

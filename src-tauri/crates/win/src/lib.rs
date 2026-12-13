@@ -21,6 +21,7 @@ pub mod launch;
 pub mod media;
 pub mod metrics;
 pub mod power;
+pub mod privacy;
 pub mod process;
 pub mod radios;
 pub mod recycle;

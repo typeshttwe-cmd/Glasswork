@@ -235,7 +235,7 @@ impl Default for Island {
             animation: IslandAnimation::Spring,
             color: String::new(),
             opacity: 0.85,
-            expanded_width: 380.0,
+            expanded_width: 420.0,
         }
     }
 }
@@ -977,7 +977,7 @@ impl Settings {
             self.appearance.tint.clear();
         }
         clamp(&mut self.island.opacity, 0.2, 1.0, 0.85);
-        clamp(&mut self.island.expanded_width, 300.0, 560.0, 380.0);
+        clamp(&mut self.island.expanded_width, 360.0, 560.0, 420.0);
         if !self.island.color.is_empty() && !valid_hex(&self.island.color) {
             self.island.color.clear();
         }

@@ -96,3 +96,27 @@ pub fn delete_value(root: HKEY, path: &str, name: &str) -> Res<()> {
     }
     Ok(())
 }
+
+pub fn get_qword(root: HKEY, path: &str, name: &str) -> Option<u64> {
+    let (_, b) = query(root, path, name)?;
+    (b.len() >= 8).then(|| u64::from_le_bytes(b[..8].try_into().unwrap()))
+}
+
+/// Names of the direct subkeys of a key.
+pub fn subkeys(root: HKEY, path: &str) -> Vec<String> {
+    use windows::Win32::System::Registry::RegEnumKeyExW;
+    let Ok(k) = open(root, path, false) else { return Vec::new() };
+    let mut out = Vec::new();
+    let mut i = 0u32;
+    loop {
+        let mut name = [0u16; 512];
+        let mut len = name.len() as u32;
+        let r = unsafe { RegEnumKeyExW(k.0, i, Some(windows::core::PWSTR(name.as_mut_ptr())), &mut len, None, None, None, None) };
+        if r != ERROR_SUCCESS {
+            break;
+        }
+        out.push(String::from_utf16_lossy(&name[..len as usize]));
+        i += 1;
+    }
+    out
+}

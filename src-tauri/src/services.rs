@@ -195,6 +195,8 @@ fn slow_loop(app: AppHandle) {
     let mut modules = extensions_rt::Modules::default();
     let mut last_screens = String::new();
     let mut last_screen_check = Instant::now();
+    let mut last_privacy_check = Instant::now() - Duration::from_secs(60);
+    let mut last_privacy = win::privacy::Privacy::default();
     loop {
         let state = app.state::<AppState>();
         if state.quitting.load(Ordering::Relaxed) {
@@ -202,6 +204,16 @@ fn slow_loop(app: AppHandle) {
         }
         let s = state.settings.read().clone();
         let control_open = state.control_visible.load(Ordering::Relaxed);
+
+        // Microphone and camera in use (island indicator).
+        if s.island.enabled && s.island.show_privacy && last_privacy_check.elapsed() >= Duration::from_secs(2) {
+            last_privacy_check = Instant::now();
+            let p = win::privacy::read();
+            if p != last_privacy {
+                let _ = app.emit("privacy", &p);
+                last_privacy = p;
+            }
+        }
 
         // Displays and work areas: re-place overlays when the taskbar auto-hides
         // or shows, or a display is added, removed or rescaled.

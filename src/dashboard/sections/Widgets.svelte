@@ -3,6 +3,7 @@
   import Icon from "../../lib/Icon.svelte";
   import Group from "../ui/Group.svelte";
   import Row from "../ui/Row.svelte";
+  import Slider from "../ui/Slider.svelte";
   import Toggle from "../ui/Toggle.svelte";
   import MonitorSelect from "../ui/MonitorSelect.svelte";
 
@@ -21,7 +22,9 @@
     { kind: "battery", name: "Battery", icon: "battery", desc: "Charge and time left" },
     { kind: "notes", name: "Notes", icon: "note", desc: "Sticky note" },
     { kind: "todo", name: "Reminders", icon: "list", desc: "Simple to-do list" },
-    { kind: "custom", name: "Shortcuts", icon: "star", desc: "Your own links and text" },
+    { kind: "disk", name: "Storage", icon: "hdd", desc: "Free space on every drive" },
+    { kind: "sysinfo", name: "About This PC", icon: "monitor", desc: "Windows, processor, graphics" },
+    { kind: "custom", name: "Shortcuts", icon: "star", desc: "Apps, folders and links" },
   ];
   const nameOf = (k: string) => KINDS.find((x) => x.kind === k)?.name ?? k;
 
@@ -92,6 +95,21 @@
       </button>
     {/each}
   </div>
+</Group>
+
+<Group title="Layouts" note="A layout remembers which widgets are on the desktop and where. Switch layouts for work, gaming or a clean desk.">
+  {#each d.widgets.profiles as p, i (i)}
+    <Row label={p.name} desc="{p.items.length} widget{p.items.length === 1 ? '' : 's'}">
+      <button class="btn" onclick={() => (d.widgets.items = JSON.parse(JSON.stringify(p.items)))}>Use</button>
+      <button class="btn ghost danger" onclick={() => (d.widgets.profiles = d.widgets.profiles.filter((_, j) => j !== i))}>Delete</button>
+    </Row>
+  {/each}
+  <Row label="Save the current widgets as a layout">
+    <button class="btn" onclick={() => (d.widgets.profiles = [...d.widgets.profiles, { name: `Desktop ${d.widgets.profiles.length + 1}`, items: JSON.parse(JSON.stringify(d.widgets.items)) }])}>Save</button>
+  </Row>
+  <Row label="Card opacity" desc="How much glass the widget cards carry (separate from panels).">
+    <Slider bind:value={d.widgets.opacity} />
+  </Row>
 </Group>
 
 <Group title="On the desktop">

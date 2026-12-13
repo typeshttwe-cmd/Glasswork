@@ -11,6 +11,8 @@
   import Notes from "./kinds/Notes.svelte";
   import Todo from "./kinds/Todo.svelte";
   import Custom from "./kinds/Custom.svelte";
+  import Disk from "./kinds/Disk.svelte";
+  import SysInfo from "./kinds/SysInfo.svelte";
 
   let { w, width, height, setConfig }: { w: WidgetInstance; width: number; height: number; setConfig: (id: string, patch: Record<string, any>) => void } = $props();
   const cfg = $derived(w.config ?? {});
@@ -38,6 +40,10 @@
     <Notes {cfg} {save} />
   {:else if w.kind === "todo"}
     <Todo {cfg} {save} />
+  {:else if w.kind === "disk"}
+    <Disk {width} {height} />
+  {:else if w.kind === "sysinfo"}
+    <SysInfo {width} {height} />
   {:else}
     <Custom {cfg} />
   {/if}

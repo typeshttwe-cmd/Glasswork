@@ -304,3 +304,57 @@ pub fn names() -> SystemNames {
         cores: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
     }
 }
+
+/// A fixed or removable drive with its space.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Drive {
+    pub root: String,
+    pub label: String,
+    pub total: u64,
+    pub free: u64,
+    pub removable: bool,
+}
+
+/// Every local drive (fixed and removable; network and optical drives are
+/// skipped because querying them can block).
+pub fn drives() -> Vec<Drive> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
+    const DRIVE_REMOVABLE: u32 = 2;
+    const DRIVE_FIXED: u32 = 3;
+    let mask = unsafe { GetLogicalDrives() };
+    let mut out = Vec::new();
+    for i in 0..26u32 {
+        if mask & (1 << i) == 0 {
+            continue;
+        }
+        let root = format!("{}:\\", (b'A' + i as u8) as char);
+        let w: Vec<u16> = root.encode_utf16().chain(Some(0)).collect();
+        let ty = unsafe { GetDriveTypeW(PCWSTR(w.as_ptr())) };
+        if ty != DRIVE_FIXED && ty != DRIVE_REMOVABLE {
+            continue;
+        }
+        let (mut free, mut total) = (0u64, 0u64);
+        if unsafe { GetDiskFreeSpaceExW(PCWSTR(w.as_ptr()), None, Some(&mut total), Some(&mut free)) }.is_err() {
+            continue;
+        }
+        let mut name = [0u16; 128];
+        let _ = unsafe { GetVolumeInformationW(PCWSTR(w.as_ptr()), Some(&mut name), None, None, None, None) };
+        out.push(Drive { root: root.clone(), label: from_wide(&name), total, free, removable: ty == DRIVE_REMOVABLE });
+    }
+    out
+}
+
+/// Windows edition, version and build, e.g. ("Windows 11 Pro", "24H2", "26100").
+pub fn os_version() -> (String, String, String) {
+    let k = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+    let build = reg::get_string(reg::HKLM, k, "CurrentBuild").unwrap_or_default();
+    let mut product = reg::get_string(reg::HKLM, k, "ProductName").unwrap_or_else(|| "Windows".into());
+    // ProductName still says "Windows 10" on Windows 11; the build tells.
+    if build.parse::<u32>().unwrap_or(0) >= 22000 {
+        product = product.replace("Windows 10", "Windows 11");
+    }
+    let display = reg::get_string(reg::HKLM, k, "DisplayVersion").unwrap_or_default();
+    (product, display, build)
+}

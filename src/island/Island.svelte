@@ -21,6 +21,36 @@
   let now = $state(performance.now());
   let artColor = $state("#ffffff");
   let timerMinutes = $state(5);
+  let timerMode = $state<"timer" | "stopwatch">("timer");
+  let privacy = $state<{ mic: string[]; camera: string[] }>({ mic: [], camera: [] });
+  let focus = $state(false);
+  let wifi = $state<{ connected: boolean; ssid: string | null; signal: number } | null>(null);
+
+  // Stopwatch: kept in localStorage so it survives the island reloading.
+  type Stopwatch = { running: boolean; start: number; acc: number; laps: number[] };
+  let sw = $state<Stopwatch>(JSON.parse(localStorage.getItem("gw-stopwatch") ?? "null") ?? { running: false, start: 0, acc: 0, laps: [] });
+  const swSave = () => localStorage.setItem("gw-stopwatch", JSON.stringify(sw));
+  // `now` ticks while the stopwatch runs, which re-evaluates this.
+  const swElapsed = $derived((void now, sw.acc + (sw.running ? Math.max(0, Date.now() - sw.start) : 0)));
+  function swToggle() {
+    if (sw.running) sw = { ...sw, running: false, acc: sw.acc + (Date.now() - sw.start) };
+    else sw = { ...sw, running: true, start: Date.now() };
+    swSave();
+  }
+  function swLap() {
+    if (sw.running) {
+      sw = { ...sw, laps: [sw.acc + (Date.now() - sw.start), ...sw.laps].slice(0, 20) };
+      swSave();
+    }
+  }
+  function swReset() {
+    sw = { running: false, start: 0, acc: 0, laps: [] };
+    swSave();
+  }
+  const swText = (ms: number) => {
+    const cs = Math.floor(ms / 10) % 100;
+    return `${clock(Math.floor(ms / 1000))}.${String(cs).padStart(2, "0")}`;
+  };
   let hoverTimer: number | undefined;
   let leaveTimer: number | undefined;
   let activityTimer: number | undefined;
@@ -44,6 +74,7 @@
       if (m === "system" && s.showSystem) out.push("system");
       if (m === "battery" && s.showBattery && live.battery?.present) out.push("battery");
     }
+    if (s.showNetwork) out.push("network");
     if (s.showDownloads && downloads.length) out.push("downloads");
     if (s.showNotifications) out.push("notifications");
     if (Object.keys(modules).length) out.push("extensions");
@@ -54,18 +85,36 @@
   const compact = $derived.by(() => {
     if (!s) return "idle";
     if (s.showTimer && timer?.running) return "timer";
+    if (s.showTimer && sw.running) return "stopwatch";
     if (s.showMedia && media?.playing) return "media";
     if (s.showDownloads && downloads.length) return "download";
     return "idle";
   });
 
   const view = $derived(expanded ? "expanded" : activity ? "activity" : compact);
+  // Privacy and Focus dots ride on the right end of the collapsed island.
+  const micOn = $derived(!!s?.showPrivacy && privacy.mic.length > 0);
+  const camOn = $derived(!!s?.showPrivacy && privacy.camera.length > 0);
+  const focusOn = $derived(!!s?.showFocus && focus);
+  const live_dots = $derived(micOn || camOn || focusOn);
+  const motion = $derived(
+    s?.animation === "snappy"
+      ? { d: 0.28, e: "var(--ease-out)" }
+      : s?.animation === "smooth"
+        ? { d: 0.45, e: "var(--ease)" }
+        : { d: 0.5, e: "var(--spring)" },
+  );
+  const bg = $derived.by(() => {
+    if (!s?.color) return "";
+    const n = parseInt(s.color.slice(1), 16);
+    return `rgb(${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255} / ${s.opacity})`;
+  });
 
   const size = $derived.by(() => {
     const base = s?.width ?? 190;
     if (view === "expanded") {
-      const h = page === "media" ? 188 : page === "timer" ? 176 : page === "notifications" ? 196 : 164;
-      return { w: 430, h, r: 38 };
+      const h = page === "media" ? 188 : page === "timer" ? (timerMode === "stopwatch" && sw.laps.length ? 214 : 186) : page === "notifications" ? 196 : 164;
+      return { w: Math.max(360, s?.expandedWidth ?? 420), h, r: 38 };
     }
     if (view === "activity" && activity) {
       switch (activity.kind) {
@@ -80,7 +129,8 @@
           return { w: Math.max(base + 110, 300), h: 40, r: 20 };
       }
     }
-    if (view === "media" || view === "timer" || view === "download") return { w: base + 84, h: 36, r: 18 };
+    if (view === "media" || view === "timer" || view === "stopwatch" || view === "download") return { w: base + 84 + (live_dots ? 16 : 0), h: 36, r: 18 };
+    if (live_dots) return { w: base + 28, h: 34, r: 17 };
     return { w: base, h: 34, r: 17 };
   });
 
@@ -190,7 +240,7 @@
     const clockTimer = setInterval(() => {
       // Only the expanded view and a running timer show moving times.
       if (document.documentElement.dataset.hidden) return;
-      if (expanded || (live.timer?.running && !live.timer.paused)) now = performance.now();
+      if (expanded || (live.timer?.running && !live.timer.paused) || sw.running) now = performance.now();
     }, 250);
     const subs = [
       on<Activity>("activity", showActivity),
@@ -198,11 +248,15 @@
       on<{ id: string; title: string; glyph: string; text: string }>("module", (m) => {
         modules = { ...modules, [m.id]: { title: m.title, glyph: m.glyph, text: m.text } };
       }),
+      on<{ mic: string[]; camera: string[] }>("privacy", (p) => (privacy = p)),
+      on<boolean>("focus", (f) => (focus = f)),
       on<boolean>("hover", (inside) => {
         if (!inside) leave();
       }),
     ];
     call<Activity | null>("last_activity");
+    call<boolean>("focus_get").then((f) => (focus = f));
+    call<any>("radios_get").then((r) => (wifi = r?.wifi ?? null)).catch(() => {});
     sync();
     return () => {
       clearInterval(clockTimer);
@@ -218,6 +272,7 @@
     downloads: "download",
     notifications: "bell",
     extensions: "puzzle",
+    network: "wifi",
   };
 </script>
 
@@ -228,17 +283,30 @@
       bind:this={el}
       class="island {s.style}"
       class:expanded
-      style="width:{size.w}px;height:{size.h}px;border-radius:{size.r}px;--art:{artColor}"
+      class:dotted={live_dots && !expanded}
+      style="width:{size.w}px;height:{size.h}px;border-radius:{size.r}px;--art:{artColor};--mdur:{motion.d}s;--mease:{motion.e}{bg ? `;background:${bg}` : ''}"
       onmouseenter={enter}
       onmouseleave={leave}
       onwheel={wheel}
       onclick={() => !expanded && open()}
       ondblclick={() => call("open_panel", { name: "control" })}
     >
-      {#key view + (view === "activity" ? activity?.kind : "") + (view === "expanded" ? page : "")}
+      {#if live_dots && !expanded && view !== "activity"}
+        <div class="dots" transition:fade={{ duration: 150 }}>
+          {#if focusOn}<span class="focus-dot" title="Focus"><Icon name="moon" size={10} /></span>{/if}
+          {#if camOn}<span class="pdot cam" title="Camera in use: {privacy.camera.join(', ')}"></span>{/if}
+          {#if micOn}<span class="pdot mic" title="Microphone in use: {privacy.mic.join(', ')}"></span>{/if}
+        </div>
+      {/if}
+      {#key view + (view === "activity" ? activity?.kind : "") + (view === "expanded" ? page + timerMode : "")}
         <div class="content" in:fade={{ duration: 200, delay: 110 }} out:fade={{ duration: 70 }}>
           {#if view === "idle"}
             <div class="idle"></div>
+          {:else if view === "stopwatch"}
+            <div class="row compact">
+              <Icon name="clock" size={15} style="color:#ff9f0a" />
+              <span class="tabular timer-s">{clock(Math.floor(swElapsed / 1000))}</span>
+            </div>
           {:else if view === "media" && media}
             <div class="row compact">
               {#if live.art}<img class="art-s" src={live.art} alt="" />{:else}<span class="art-s ph"><Icon name="music" size={12} /></span>{/if}
@@ -348,7 +416,30 @@
                   <div class="empty"><Icon name="music" size={22} /><span>Nothing playing</span><span class="t2">Play music in Spotify, a browser or any media app</span></div>
                 {/if}
               {:else if page === "timer"}
-                {#if timer?.running}
+                <div class="mode">
+                  <button class:on={timerMode === "timer"} onclick={(e) => { e.stopPropagation(); timerMode = "timer"; }}>Timer</button>
+                  <button class:on={timerMode === "stopwatch"} onclick={(e) => { e.stopPropagation(); timerMode = "stopwatch"; }}>Stopwatch</button>
+                </div>
+                {#if timerMode === "stopwatch"}
+                  <div class="timer-run">
+                    <div class="col">
+                      <span class="t2">{sw.running ? "Running" : sw.acc ? "Paused" : "Stopwatch"}</span>
+                      <span class="tabular huge">{swText(swElapsed)}</span>
+                    </div>
+                    <div class="timer-btns">
+                      <button class="round" disabled={!sw.running} onclick={(e) => { e.stopPropagation(); swLap(); }}>Lap</button>
+                      <button class="round accent" onclick={(e) => { e.stopPropagation(); swToggle(); }}><Icon name={sw.running ? "pause" : "play"} size={18} /></button>
+                      <button class="round danger" disabled={!sw.acc && !sw.running} onclick={(e) => { e.stopPropagation(); swReset(); }}><Icon name="close" size={16} /></button>
+                    </div>
+                  </div>
+                  {#if sw.laps.length}
+                    <div class="laps">
+                      {#each sw.laps.slice(0, 3) as l, i (i)}
+                        <span><span class="t2">Lap {sw.laps.length - i}</span> <b class="tabular">{swText(l)}</b></span>
+                      {/each}
+                    </div>
+                  {/if}
+                {:else if timer?.running}
                   <div class="timer-run">
                     <div class="ring" style="--p:{timer.total ? (timerLeft / timer.total) * 100 : 0}">
                       <Icon name="timer" size={20} />
@@ -411,6 +502,21 @@
                     <span class="t2">{b.charging ? "Charging" : b.pluggedIn ? "Plugged in" : b.secondsLeft ? `${clock(b.secondsLeft)} remaining` : "On battery"}{b.saver ? " · Energy saver" : ""}</span>
                   </div>
                 </div>
+              {:else if page === "network"}
+                {@const m = live.metrics}
+                <div class="netpage">
+                  <div class="net-head">
+                    <span class="badge blue"><Icon name="wifi" size={17} /></span>
+                    <div class="col">
+                      <span class="t1">{wifi?.connected ? (wifi.ssid ?? "Wi-Fi") : m?.netKind || "Network"}</span>
+                      <span class="t2">{wifi?.connected ? `Signal ${wifi.signal}%` : m?.netKind ? "Connected" : "Offline"}</span>
+                    </div>
+                  </div>
+                  <div class="rates">
+                    <div><span class="t2"><Icon name="arrow-down" size={12} /> Download</span><b class="tabular">{rate(m?.netDown ?? 0)}</b></div>
+                    <div><span class="t2"><Icon name="arrow-up" size={12} /> Upload</span><b class="tabular">{rate(m?.netUp ?? 0)}</b></div>
+                  </div>
+                </div>
               {:else if page === "downloads"}
                 <div class="list">
                   {#each downloads as d}
@@ -460,9 +566,9 @@
       0 10px 30px -6px rgb(0 0 0 / 0.5),
       inset 0 0 0 0.5px rgb(255 255 255 / 0.06);
     transition:
-      width calc(0.5s * var(--speed)) var(--spring),
-      height calc(0.5s * var(--speed)) var(--spring),
-      border-radius calc(0.5s * var(--speed)) var(--spring),
+      width calc(var(--mdur, 0.5s) * var(--speed)) var(--mease, var(--spring)),
+      height calc(var(--mdur, 0.5s) * var(--speed)) var(--mease, var(--spring)),
+      border-radius calc(var(--mdur, 0.5s) * var(--speed)) var(--mease, var(--spring)),
       box-shadow calc(0.3s * var(--speed));
     will-change: width, height;
   }
@@ -477,6 +583,95 @@
     box-shadow:
       0 24px 60px -12px rgb(0 0 0 / 0.65),
       inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  }
+  .island.dotted .row.compact {
+    padding-right: 34px;
+  }
+  .dots {
+    position: absolute;
+    right: 10px;
+    top: 0;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
+  }
+  .pdot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+  }
+  .pdot.mic {
+    background: #ff9f0a;
+    box-shadow: 0 0 6px #ff9f0a;
+  }
+  .pdot.cam {
+    background: #30d158;
+    box-shadow: 0 0 6px #30d158;
+  }
+  .focus-dot {
+    display: grid;
+    place-items: center;
+    color: #a29bfe;
+  }
+  .mode {
+    display: flex;
+    gap: 2px;
+    margin: 0 auto 4px;
+    padding: 2px;
+    border-radius: 9px;
+    background: rgb(255 255 255 / 0.08);
+    width: max-content;
+  }
+  .mode button {
+    border: 0;
+    background: transparent;
+    color: rgb(255 255 255 / 0.6);
+    padding: 3px 12px;
+    border-radius: 7px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .mode button.on {
+    background: rgb(255 255 255 / 0.16);
+    color: #fff;
+  }
+  .laps {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    font-size: 11.5px;
+    padding: 2px 18px 0;
+  }
+  .netpage {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 6px 22px;
+  }
+  .net-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .rates {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .rates > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: rgb(255 255 255 / 0.07);
+  }
+  .rates b {
+    font-size: 18px;
+    font-weight: 650;
   }
   .content {
     position: absolute;
@@ -638,6 +833,10 @@
     width: 38px;
     height: 38px;
     border-radius: 50%;
+  }
+  .badge.blue {
+    background: rgb(10 132 255 / 0.2);
+    color: #0a84ff;
   }
   .badge.orange {
     background: rgb(255 159 10 / 0.2);

@@ -470,7 +470,8 @@ pub fn widget_add(app: AppHandle, kind: String) -> R<Settings> {
     mutate(&app, |s| {
         let (w, h) = match kind.as_str() {
             "clock" | "calendar" | "battery" | "cpu" | "gpu" | "memory" => (170.0, 170.0),
-            "weather" | "system" | "media" | "network" => (356.0, 170.0),
+            "weather" | "system" | "media" | "network" | "sysinfo" => (356.0, 170.0),
+            "disk" => (250.0, 170.0),
             "notes" | "todo" => (220.0, 260.0),
             _ => (220.0, 170.0),
         };
@@ -855,4 +856,25 @@ pub fn icon_pack_list(path: String) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+#[tauri::command(async)]
+pub fn drives_list() -> Vec<win::metrics::Drive> {
+    win::metrics::drives()
+}
+
+#[tauri::command(async)]
+pub fn system_info() -> Value {
+    let names = win::metrics::names();
+    let (os, version, build) = win::metrics::os_version();
+    let computer = std::env::var("COMPUTERNAME").unwrap_or_default();
+    json!({
+        "computer": computer,
+        "os": os,
+        "version": version,
+        "build": build,
+        "cpu": names.cpu,
+        "gpu": names.gpu,
+        "cores": names.cores,
+    })
 }
