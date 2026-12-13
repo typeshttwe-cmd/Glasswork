@@ -94,7 +94,9 @@ pub fn dock_tint(s: &Settings) -> u32 {
         Clear => (if dark { "#000000" } else { "#ffffff" }, 0.02 + o * 0.25),
         Graphite => ("#3a3a3c", 0.35 + o * 0.55),
     };
-    let a = if backdrop_for(s) == Backdrop::Tint { a.max(0.88) } else { a };
+    // Without blur the tint is all there is, and it follows the opacity
+    // slider as is (icons stay readable on their own; forcing it opaque
+    // turned the Clear style black).
     glass::tint(c, a)
 }
 

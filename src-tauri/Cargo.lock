@@ -1223,7 +1223,7 @@ dependencies = [
 
 [[package]]
 name = "glasswork"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "glasswork-core",
  "glasswork-win",

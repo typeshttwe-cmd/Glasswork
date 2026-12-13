@@ -72,7 +72,7 @@ pub fn set_backdrop(hwnd: isize, backdrop: Backdrop, tint_abgr: u32) -> Res<()> 
     let f = swca().ok_or("SetWindowCompositionAttribute is unavailable")?;
     let (state, gradient) = match backdrop {
         Backdrop::None => (0, 0),
-        Backdrop::Tint => (2, tint_abgr),
+        Backdrop::Tint => (2, (tint_abgr & 0x00FF_FFFF) | (tint_abgr & 0xFF00_0000).max(0x0100_0000)),
         Backdrop::Blur => (3, tint_abgr),
         // Acrylic with zero alpha misrenders; keep at least 1.
         Backdrop::Acrylic => (4, (tint_abgr & 0x00FF_FFFF) | (tint_abgr & 0xFF00_0000).max(0x0100_0000)),
@@ -285,12 +285,15 @@ mod tests {
 }
 
 /// Makes a window let the mouse through to whatever is below it, or take
-/// the mouse again. Only WS_EX_TRANSPARENT changes; WS_EX_LAYERED stays on
-/// for the window's whole life, so the rest of its style (tool window, no
-/// activate) and its visibility are never touched.
+/// the mouse again. Only the two click-through bits change, so the rest of
+/// its style (tool window, no activate) and its visibility are untouched.
+/// WS_EX_LAYERED goes with WS_EX_TRANSPARENT: a layered WebView2 window
+/// has an empty redirection surface, so Windows would pass every click
+/// through it even without WS_EX_TRANSPARENT.
 pub fn set_click_through(hwnd: isize, on: bool) {
-    let s = ex_style(hwnd) | WS_EX_LAYERED.0;
-    let s = if on { s | WS_EX_TRANSPARENT.0 } else { s & !WS_EX_TRANSPARENT.0 };
+    let bits = WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0;
+    let s = ex_style(hwnd);
+    let s = if on { s | bits } else { s & !bits };
     if s != ex_style(hwnd) {
         set_ex_style(hwnd, s);
     }
