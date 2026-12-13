@@ -283,3 +283,15 @@ mod tests {
         assert_eq!(super::tint("#ffffff", 0.0), 0x00FF_FFFF);
     }
 }
+
+/// Makes a window let the mouse through to whatever is below it, or take
+/// the mouse again. Only WS_EX_TRANSPARENT changes; WS_EX_LAYERED stays on
+/// for the window's whole life, so the rest of its style (tool window, no
+/// activate) and its visibility are never touched.
+pub fn set_click_through(hwnd: isize, on: bool) {
+    let s = ex_style(hwnd) | WS_EX_LAYERED.0;
+    let s = if on { s | WS_EX_TRANSPARENT.0 } else { s & !WS_EX_TRANSPARENT.0 };
+    if s != ex_style(hwnd) {
+        set_ex_style(hwnd, s);
+    }
+}

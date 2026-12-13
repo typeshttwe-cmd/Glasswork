@@ -182,8 +182,11 @@ pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
                     glass::set_no_activate(h, true);
                 }
                 // Everything starts click-through; the hit-test thread enables input
-                // only while the cursor is over a reported region.
-                let _ = w.set_ignore_cursor_events(true);
+                // only while the cursor is over a reported region. (Not Tauri's
+                // set_ignore_cursor_events: it rewrites the whole window style from
+                // its own record, undoing the tool-window style and hiding windows
+                // it did not show itself.)
+                glass::set_click_through(h, true);
             }
             "spotlight" | "control" => {
                 glass::set_tool_window(h);
@@ -457,7 +460,9 @@ pub fn spawn_hit_test(app: AppHandle) {
                         if hit != was {
                             inside.insert(label, hit);
                             if let Some(w) = app.get_webview_window(label) {
-                                let _ = w.set_ignore_cursor_events(!hit);
+                                if let Some(h) = hwnd(&w) {
+                                    glass::set_click_through(h, !hit);
+                                }
                                 let _ = app.emit_to(label, "hover", hit);
                             }
                         }
