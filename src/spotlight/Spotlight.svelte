@@ -25,6 +25,8 @@
     file: "Files",
     folder: "Folders",
     web: "Web",
+    recent: "Recent Files",
+    clipboard: "Clipboard",
   };
 
   function search() {
@@ -33,8 +35,14 @@
     error = "";
     const q = query;
     if (!q.trim()) {
-      seq++;
-      items = [];
+      // Nothing typed: Rust answers with recent files (if turned on).
+      const my = ++seq;
+      call<SpotlightItem[]>("spotlight_search", { query: "" }).then((res) => {
+        if (my === seq) {
+          items = res;
+          sel = 0;
+        }
+      });
       return;
     }
     timer = setTimeout(async () => {
@@ -112,7 +120,7 @@
     flash = "";
     error = "";
     armed = null;
-    seq++;
+    search();
     tick().then(() => {
       input?.focus();
       input?.select();
@@ -179,7 +187,9 @@
     {:else if items.length}
       <div class="results scroll" bind:this={list}>
         {#each items as it, i}
-          {#if i === 0}
+          {#if i === 0 && (it.kind === "recent" || it.kind === "clipboard")}
+            <div class="group">{GROUP[it.kind]}</div>
+          {:else if i === 0}
             <div class="group">Top Hit</div>
           {:else if i === 1 || it.kind !== items[i - 1].kind}
             <div class="group">{GROUP[it.kind] ?? "Results"}</div>

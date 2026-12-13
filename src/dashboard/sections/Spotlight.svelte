@@ -40,6 +40,18 @@
   <Row label="Calculator" desc='Math like "12% of 340" or "2^10", with the result copied on Enter.'>
     <Toggle bind:value={d.spotlight.calculator} />
   </Row>
+  <Row label="Unit conversion" desc='Lengths, weights, volumes, temperatures, data sizes, speeds and more: "5 km to mi", "100 f in c".'>
+    <Toggle bind:value={d.spotlight.unitConversion} />
+  </Row>
+  <Row label="Recent files" desc="Shows recently opened files before you type, and finds them by name.">
+    <Toggle bind:value={d.spotlight.recentFiles} />
+  </Row>
+  <Row label="Clipboard history" desc='Type "clip" to see text you copied. Kept in memory only, never saved; text password managers mark as private is skipped.'>
+    <Toggle bind:value={d.spotlight.clipboardHistory} />
+  </Row>
+  {#if d.spotlight.clipboardHistory}
+    <Row label="Remember up to"><Slider bind:value={d.spotlight.clipboardLimit} min={5} max={200} step={5} format={(v) => `${v} items`} /></Row>
+  {/if}
   <Row label="Files and folders" desc="Glasswork keeps a small name index of the folders below, refreshed every 10 minutes.">
     <Toggle bind:value={d.spotlight.searchFiles} />
   </Row>

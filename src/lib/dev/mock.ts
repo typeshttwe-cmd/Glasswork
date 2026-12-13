@@ -142,6 +142,21 @@ const handlers: Record<string, (a: any) => any> = {
   }),
   weather_geocode: () => [{ name: "Chișinău", region: "Chișinău Municipality", country: "Moldova", latitude: 47.0, longitude: 28.86 }],
   last_activity: () => null,
+  focus_get: () => false,
+  notices_list: () => [
+    { id: 3, at: Date.now() - 60_000, kind: "download-done", source: "Downloads", icon: "download", title: "Download finished", body: "Glasswork_2.0.0_x64-setup.exe" },
+    { id: 2, at: Date.now() - 900_000, kind: "track", source: "Music", icon: "music", title: "Midnight City", body: "M83" },
+    { id: 1, at: Date.now() - 3_600_000, kind: "timer-done", source: "Clock", icon: "timer", title: "Timer finished", body: "Tea" },
+  ],
+  stage_overview: () => ({
+    apps: [
+      { exe: "C:\\Program Files\\Google\\Chrome\\chrome.exe", name: "Chrome", windows: [{ hwnd: 1, title: "Inbox — Mail", exe: "chrome.exe", minimized: false, foreground: true }, { hwnd: 2, title: "Docs", exe: "chrome.exe", minimized: true, foreground: false }] },
+      { exe: "C:\\Code\\Code.exe", name: "Code", windows: [{ hwnd: 3, title: "Glasswork — Visual Studio Code", exe: "Code.exe", minimized: false, foreground: false }] },
+    ],
+    groups: [{ id: "group-1", name: "Work", windows: [{ exe: "chrome.exe", title: "", x: 0, y: 0, w: 0.5, h: 1, maximized: false }, { exe: "Code.exe", title: "", x: 0.5, y: 0, w: 0.5, h: 1, maximized: false }] }],
+  }),
+  dock_stack: () => Array.from({ length: 8 }, (_, i) => ({ name: `file-${i + 1}.pdf`, path: `C:\\Downloads\\file-${i + 1}.pdf`, dir: false, size: 1000 })),
+  icon_pack_list: () => [],
   timer_parse: (a) => 300,
 };
 

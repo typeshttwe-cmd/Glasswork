@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Glasswork windows: core IPC and events only. All app functionality is exposed through Glasswork's own Rust commands.",
-  "windows": ["island", "dock", "widgets", "spotlight", "control", "dashboard", "wallpaper"],
+  "windows": ["island", "dock", "widgets", "spotlight", "control", "dashboard", "wallpaper", "menubar", "launchpad", "notifications", "stage"],
   "permissions": ["core:default"]
 }

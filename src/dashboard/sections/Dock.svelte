@@ -37,6 +37,21 @@
     if (p) d.dock.items.splice(d.dock.items.findIndex((i) => i.type === "trash") >>> 0, 0, { id: newId("folder"), label: stem(p), type: "folder", path: p });
   }
 
+  async function addStack() {
+    const p = await call<string | null>("pick_path", { kind: "folder" });
+    if (p) d.dock.items.splice(d.dock.items.findIndex((i) => i.type === "trash") >>> 0, 0, { id: newId("stack"), label: stem(p), type: "stack", path: p });
+  }
+
+  async function pickPack() {
+    const p = await call<string | null>("pick_path", { kind: "folder" });
+    if (p) d.dock.iconPack = p;
+  }
+
+  function saveProfile() {
+    const name = `Layout ${d.dock.profiles.length + 1}`;
+    d.dock.profiles = [...d.dock.profiles, { name, items: JSON.parse(JSON.stringify(d.dock.items)) }];
+  }
+
   async function addFile() {
     const p = await call<string | null>("pick_path", { kind: "app" });
     if (p) insert({ id: newId("app"), label: stem(p), type: "app", target: p, args: "" });
@@ -75,6 +90,9 @@
   <Row label="Magnification amount" disabled={!d.dock.enabled || !d.dock.magnification}>
     <Slider bind:value={d.dock.magnifyScale} min={1.1} max={2.2} step={0.05} format={(v) => `${v.toFixed(2)}×`} />
   </Row>
+  <Row label="Magnification width" desc="How many neighbouring icons grow with the one under the pointer." disabled={!d.dock.enabled || !d.dock.magnification}>
+    <Slider bind:value={d.dock.magnifyRange} min={1} max={5} step={0.1} format={(v) => `${v.toFixed(1)} icons`} />
+  </Row>
   <Row label="Position on screen" disabled={!d.dock.enabled}>
     <Seg bind:value={d.dock.position} options={[{ value: "left", label: "Left" }, { value: "bottom", label: "Bottom" }, { value: "right", label: "Right" }]} />
   </Row>
@@ -111,6 +129,10 @@
   <Row label="Show open apps that are not in the Dock" disabled={!d.dock.enabled}>
     <Toggle bind:value={d.dock.showRunning} />
   </Row>
+  <Row label="Icon pack" desc={d.dock.iconPack || "A folder of PNG or ICO files named after apps (chrome.png, spotify.ico) replaces their icons."} disabled={!d.dock.enabled}>
+    {#if d.dock.iconPack}<button class="btn ghost" onclick={() => (d.dock.iconPack = "")}>Remove</button>{/if}
+    <button class="btn" onclick={pickPack}>Choose…</button>
+  </Row>
 </Group>
 
 <Group
@@ -126,6 +148,16 @@
   <Row label="Hide the Windows taskbar" desc="The Dock takes its place at the bottom of the screen.">
     <Toggle bind:value={d.dock.hideTaskbar} />
   </Row>
+</Group>
+
+<Group title="Layouts" note="Save the Dock's items as a layout and switch between layouts (for work, games, and so on).">
+  {#each d.dock.profiles as p, i (i)}
+    <Row label={p.name} desc="{p.items.filter((x) => x.type !== 'separator').length} items">
+      <button class="btn" onclick={() => (d.dock.items = JSON.parse(JSON.stringify(p.items)))}>Use</button>
+      <button class="btn ghost danger" onclick={() => (d.dock.profiles = d.dock.profiles.filter((_, j) => j !== i))}>Delete</button>
+    </Row>
+  {/each}
+  <Row label="Save the current items as a layout"><button class="btn" onclick={saveProfile}>Save</button></Row>
 </Group>
 
 <Group title="Items" note="Drag to reorder. You can also drag apps and files onto the Dock itself, or drag an icon out of the Dock to remove it.">
@@ -171,6 +203,7 @@
     <button class="btn" onclick={() => (picking = true)}><Icon name="plus" size={13} /> App…</button>
     <button class="btn" onclick={addFile}><Icon name="plus" size={13} /> File or Shortcut…</button>
     <button class="btn" onclick={addFolder}><Icon name="folder" size={13} /> Folder…</button>
+    <button class="btn" onclick={addStack}><Icon name="download" size={13} /> Stack…</button>
     <button class="btn" onclick={() => insert({ id: newId("sep"), label: "", type: "separator" })}>Separator</button>
     {#if !d.dock.items.some((i) => i.type === "trash")}
       <button class="btn" onclick={() => d.dock.items.push({ id: "trash", label: "Recycle Bin", type: "trash" })}>Recycle Bin</button>

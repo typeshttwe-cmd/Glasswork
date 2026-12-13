@@ -9,6 +9,39 @@ function hexToRgb(hex: string): string {
   return `${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255}`;
 }
 
+/** The Liquid Glass engine: every surface (panels, island, Dock, widgets,
+ *  menu bar) reads these variables, so one setting restyles everything.
+ *  Opacity never drops below what keeps text readable, and nothing relies on
+ *  a blur that might not render: the page always paints its own glass. */
+export function glassVars(s: Settings, dark: boolean): Record<string, string> {
+  const a = s.appearance;
+  const material = a.material ?? "liquid";
+  const blurred = a.blur !== "off" && !s.performance.lowPower && material !== "solid";
+  const base = dark ? [30, 30, 34] : [248, 248, 251];
+  // Tint: mixed into the glass color.
+  let rgb = base;
+  if (a.tint && /^#[0-9a-f]{6}$/i.test(a.tint)) {
+    const n = parseInt(a.tint.slice(1), 16);
+    const tint = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    const k = Math.min(1, Math.max(0, a.tintStrength ?? 0.25)) * (dark ? 0.55 : 0.4);
+    rgb = base.map((c, i) => Math.round(c * (1 - k) + tint[i] * k));
+  }
+  const o = a.glassOpacity;
+  // Surface opacity per material (cards/island/dock, then focused panels).
+  const surface = { liquid: 0.12 + o * 0.62, acrylic: 0.3 + o * 0.55, mica: 0.62 + o * 0.33, solid: 0.97 }[material];
+  const panel = blurred ? { liquid: 0.58 + o * 0.32, acrylic: 0.66 + o * 0.28, mica: 0.84 + o * 0.12, solid: 0.98 }[material] : 0.95;
+  const rim = material === "solid" ? 0.15 : (a.border ?? 0.6);
+  const shadow = a.shadow ?? 0.6;
+  return {
+    "--glass-rgb": rgb.join(" "),
+    "--glass-a": String(material === "solid" ? 0.97 : surface),
+    "--panel-a": String(panel),
+    "--rim": String(rim),
+    "--shadow-k": String(shadow),
+    "--grain": material === "acrylic" ? "0.035" : "0",
+  };
+}
+
 class Live {
   settings = $state<Settings | null>(null);
   media = $state<MediaInfo | null>(null);
@@ -50,12 +83,10 @@ class Live {
     r.style.setProperty("--accent", accent);
     r.style.setProperty("--accent-rgb", hexToRgb(accent));
     r.style.setProperty("--radius", `${a.cornerRadius}px`);
-    r.style.setProperty("--glass-a", String(0.12 + a.glassOpacity * 0.7));
-    // Spotlight and Control Center paint their own glass: Windows' blur does
-    // not always render under a WebView2 page, and text must stay readable.
-    const blurred = a.blur !== "off" && !s.performance.lowPower;
-    r.style.setProperty("--panel-a", String(blurred ? 0.6 + a.glassOpacity * 0.32 : 0.95));
-    r.style.setProperty("--refraction", String(a.refraction));
+    const g = glassVars(s, this.dark);
+    for (const [k, v] of Object.entries(g)) r.style.setProperty(k, v);
+    r.dataset.material = a.material ?? "liquid";
+    r.style.setProperty("--refraction", String(a.material === "solid" ? 0 : a.refraction));
     r.style.setProperty("--speed", String(s.performance.lowPower ? Math.min(a.animationSpeed, 0.7) : a.animationSpeed));
     r.style.setProperty("--font-scale", String(a.fontScale));
   }

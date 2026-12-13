@@ -262,6 +262,7 @@ fn main() {
             commands::launch_app,
             commands::clipboard_list,
             commands::clipboard_clear,
+            commands::icon_pack_list,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

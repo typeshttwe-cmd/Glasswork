@@ -19,12 +19,20 @@
   import Performance from "./sections/Performance.svelte";
   import Startup from "./sections/Startup.svelte";
   import About from "./sections/About.svelte";
+  import MenuBarSection from "./sections/MenuBar.svelte";
+  import LaunchpadSection from "./sections/Launchpad.svelte";
+  import NotificationsSection from "./sections/Notifications.svelte";
+  import StageSection from "./sections/Stage.svelte";
 
   const SECTIONS = [
     { id: "appearance", label: "Appearance", icon: "palette", color: "#0a84ff" },
     { id: "island", label: "Dynamic Island", icon: "island", color: "#1c1c1e" },
     { id: "dock", label: "Dock", icon: "dock", color: "#5e5ce6" },
+    { id: "menubar", label: "Menu Bar", icon: "display", color: "#0071e3" },
     { id: "widgets", label: "Widgets", icon: "widgets", color: "#ff9f0a" },
+    { id: "launchpad", label: "Launchpad", icon: "launcher", color: "#ff6b3d" },
+    { id: "notifications", label: "Notification Center", icon: "bell", color: "#ff3b30" },
+    { id: "stage", label: "Stage Manager", icon: "window", color: "#32ade6" },
     { id: "wallpapers", label: "Wallpapers", icon: "image", color: "#30b0c7" },
     { id: "controlCenter", label: "Control Center", icon: "sliders", color: "#8e8e93" },
     { id: "spotlight", label: "Spotlight", icon: "search", color: "#636366" },
@@ -186,6 +194,10 @@
           {#if section === "appearance"}<Appearance bind:d={draft} {rt} />
           {:else if section === "island"}<Island bind:d={draft} {rt} />
           {:else if section === "dock"}<Dock bind:d={draft} {rt} />
+          {:else if section === "menubar"}<MenuBarSection bind:d={draft} {rt} />
+          {:else if section === "launchpad"}<LaunchpadSection bind:d={draft} />
+          {:else if section === "notifications"}<NotificationsSection bind:d={draft} />
+          {:else if section === "stage"}<StageSection bind:d={draft} />
           {:else if section === "widgets"}<Widgets bind:d={draft} {rt} {notify} />
           {:else if section === "wallpapers"}<Wallpapers bind:d={draft} {rt} />
           {:else if section === "controlCenter"}<ControlCenter bind:d={draft} />

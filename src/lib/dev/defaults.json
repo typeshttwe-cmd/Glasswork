@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 3,
   "appearance": {
     "theme": "system",
     "accent": "#0a84ff",
@@ -12,7 +12,12 @@
     "animationSpeed": 1.0,
     "reduceMotion": false,
     "fontScale": 1.0,
-    "themePreset": "tahoe"
+    "themePreset": "tahoe",
+    "material": "liquid",
+    "tint": "",
+    "tintStrength": 0.25,
+    "shadow": 0.6,
+    "border": 0.6
   },
   "island": {
     "enabled": true,
@@ -35,11 +40,24 @@
       "timer",
       "system",
       "battery"
-    ]
+    ],
+    "showNetwork": true,
+    "showPrivacy": true,
+    "showFocus": true,
+    "animation": "spring",
+    "color": "",
+    "opacity": 0.85,
+    "expandedWidth": 380.0
   },
   "dock": {
     "enabled": true,
     "items": [
+      {
+        "id": "launchpad",
+        "label": "Launchpad",
+        "type": "launchpad",
+        "customIcon": null
+      },
       {
         "id": "launcher",
         "label": "Spotlight",
@@ -95,7 +113,7 @@
       {
         "id": "downloads",
         "label": "Downloads",
-        "type": "folder",
+        "type": "stack",
         "path": "%USERPROFILE%\\Downloads",
         "customIcon": null
       },
@@ -120,7 +138,12 @@
     "launchAnimation": "bounce",
     "labels": true,
     "margin": 8.0,
-    "hideTaskbar": false
+    "hideTaskbar": true,
+    "showRecent": false,
+    "recentCount": 3,
+    "iconPack": "",
+    "magnifyRange": 2.5,
+    "profiles": []
   },
   "widgets": {
     "enabled": true,
@@ -173,7 +196,9 @@
         "h": 356.0,
         "config": null
       }
-    ]
+    ],
+    "profiles": [],
+    "opacity": 0.34
   },
   "wallpaper": {
     "mode": "unmanaged",
@@ -217,7 +242,12 @@
         "target": "https://github.com/search?q={query}",
         "args": ""
       }
-    ]
+    ],
+    "unitConversion": true,
+    "clipboardHistory": false,
+    "clipboardLimit": 40,
+    "recentFiles": true,
+    "systemCommands": true
   },
   "weather": {
     "city": "",
@@ -242,5 +272,52 @@
   "cursors": {
     "schemeFolder": "",
     "original": null
+  },
+  "menubar": {
+    "enabled": true,
+    "monitor": -1,
+    "height": 30.0,
+    "reserveSpace": true,
+    "showAppName": true,
+    "showBattery": true,
+    "showWifi": true,
+    "showBluetooth": false,
+    "showVolume": true,
+    "showCpu": false,
+    "showDate": true,
+    "showSeconds": false,
+    "clock24h": true,
+    "opacity": 0.35
+  },
+  "launchpad": {
+    "enabled": true,
+    "hotkey": "Alt+Shift+L",
+    "iconSize": 72.0,
+    "columns": 7,
+    "order": [],
+    "folders": [],
+    "hidden": [],
+    "byCategory": false
+  },
+  "notifications": {
+    "enabled": true,
+    "hotkey": "Alt+Shift+N",
+    "historyLimit": 100,
+    "groupBySource": true,
+    "showCalendar": true,
+    "showWeather": true,
+    "showMedia": true,
+    "muted": [
+      "volume",
+      "brightness"
+    ]
+  },
+  "stage": {
+    "enabled": true,
+    "hotkey": "Alt+Shift+S",
+    "snapHotkeys": true,
+    "gap": 8.0,
+    "groups": [],
+    "minimizeOthers": true
   }
 }

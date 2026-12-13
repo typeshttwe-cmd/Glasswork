@@ -215,7 +215,7 @@ pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
 fn dock_thickness(s: &Settings) -> f64 {
     let mag = if s.dock.magnification { s.dock.magnify_scale } else { 1.0 };
     // Headroom for magnified icons, labels and the context menu above.
-    (s.dock.icon_size * mag + s.dock.margin + 64.0 + 240.0).ceil()
+    (s.dock.icon_size * mag + s.dock.margin + 64.0 + 300.0).ceil()
 }
 
 /// Places every enabled overlay on its monitor and shows it.

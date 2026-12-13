@@ -171,6 +171,9 @@ pub fn resize_panel(window: WebviewWindow, app: AppHandle, height: f64) {
 
 #[tauri::command]
 pub fn hide_panel(window: WebviewWindow, state: State<AppState>) {
+    if window.label() == "launchpad" {
+        state.launchpad_open.store(false, Ordering::Relaxed);
+    }
     let _ = window.hide();
     if window.label() == "control" {
         state.control_visible.store(false, Ordering::Relaxed);
@@ -834,4 +837,22 @@ pub fn clipboard_list(state: State<AppState>) -> Vec<String> {
 #[tauri::command]
 pub fn clipboard_clear(state: State<AppState>) {
     state.clipboard.lock().clear();
+}
+
+/// The icon names (lower-case file stems of .png/.ico files) in an icon
+/// pack folder.
+#[tauri::command(async)]
+pub fn icon_pack_list(path: String) -> Vec<String> {
+    let dir = win::expand_env(&path);
+    std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .filter_map(|e| {
+                    let p = e.path();
+                    let ext = p.extension()?.to_string_lossy().to_lowercase();
+                    if ext == "png" || ext == "ico" { Some(p.file_name()?.to_string_lossy().to_lowercase()) } else { None }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }

@@ -239,7 +239,7 @@ pub fn search(app: &AppHandle, query: &str) -> Vec<Item> {
                 kind: "clipboard".into(),
                 title: one_line.chars().take(90).collect(),
                 subtitle: format!("Clipboard  ·  {} characters  ·  Enter copies", text.chars().count()),
-                icon: "glyph:clipboard".into(),
+                icon: "glyph:copy".into(),
                 action: Action::Copy { text: text.clone() },
                 reveal: None,
                 confirm: false,

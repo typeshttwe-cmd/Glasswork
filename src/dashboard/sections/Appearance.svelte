@@ -68,7 +68,19 @@
   </Row>
 </Group>
 
-<Group title="Liquid Glass" note="Blur uses Windows' own compositor (DWM) behind each surface, so it costs no extra GPU work in Glasswork. Strong blur uses acrylic.">
+<Group title="Liquid Glass" note="One engine styles every surface. Blur comes from Windows' own compositor (DWM) behind panels, so it costs Glasswork no GPU time; every surface also paints its own glass, so text stays readable when Windows draws no blur (battery saver, transparency effects off).">
+  <Row label="Material" desc="Liquid is clear with bright edges; Acrylic is frosted with grain; Mica is soft and mostly opaque; Solid has no transparency.">
+    <Seg bind:value={d.appearance.material} options={[{ value: "liquid", label: "Liquid" }, { value: "acrylic", label: "Acrylic" }, { value: "mica", label: "Mica" }, { value: "solid", label: "Solid" }]} />
+  </Row>
+  <Row label="Tint" desc="Colors the glass. Clear it for neutral glass.">
+    <input type="color" class="swatch" value={d.appearance.tint || "#808080"} oninput={(e) => (d.appearance.tint = (e.currentTarget as HTMLInputElement).value)} />
+    {#if d.appearance.tint}<button class="btn ghost" onclick={() => (d.appearance.tint = "")}>Clear</button>{/if}
+  </Row>
+  {#if d.appearance.tint}
+    <Row label="Tint strength"><Slider bind:value={d.appearance.tintStrength} /></Row>
+  {/if}
+  <Row label="Edge highlight" desc="Brightness of the glass rim."><Slider bind:value={d.appearance.border} /></Row>
+  <Row label="Shadow"><Slider bind:value={d.appearance.shadow} /></Row>
   <Row label="Glass opacity" desc="How much tint the glass carries. Lower is clearer.">
     <Slider bind:value={d.appearance.glassOpacity} />
   </Row>

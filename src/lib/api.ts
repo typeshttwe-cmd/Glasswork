@@ -11,7 +11,7 @@ export type DockTheme = "glass" | "dark" | "light" | "clear" | "graphite";
 export type DockItem = {
   id: string;
   label: string;
-  type: "app" | "folder" | "separator" | "trash" | "launcher";
+  type: "app" | "folder" | "separator" | "trash" | "launcher" | "launchpad" | "stack";
   target?: string;
   args?: string;
   path?: string;
@@ -27,6 +27,16 @@ export type WidgetInstance = {
   h: number;
   config: any;
 };
+
+export type Material = "liquid" | "acrylic" | "mica" | "solid";
+export type LaunchFolder = { id: string; name: string; apps: string[] };
+export type SavedWindow = { exe: string; title: string; x: number; y: number; w: number; h: number; maximized: boolean };
+export type WindowGroup = { id: string; name: string; windows: SavedWindow[] };
+export type Notice = { id: number; at: number; kind: string; source: string; icon: string; title: string; body: string };
+export type Snap =
+  | "left" | "right" | "top" | "bottom" | "fill" | "center"
+  | "topLeft" | "topRight" | "bottomLeft" | "bottomRight"
+  | "leftThird" | "centerThird" | "rightThird" | "leftTwoThirds" | "rightTwoThirds";
 
 export type CustomCommand = { keyword: string; title: string; target: string; args: string };
 
@@ -45,6 +55,11 @@ export type Settings = {
     reduceMotion: boolean;
     fontScale: number;
     themePreset: string;
+    material: Material;
+    tint: string;
+    tintStrength: number;
+    shadow: number;
+    border: number;
   };
   island: {
     enabled: boolean;
@@ -63,6 +78,13 @@ export type Settings = {
     showNotifications: boolean;
     showSystem: boolean;
     modules: string[];
+    showNetwork: boolean;
+    showPrivacy: boolean;
+    showFocus: boolean;
+    animation: "spring" | "smooth" | "snappy";
+    color: string;
+    opacity: number;
+    expandedWidth: number;
   };
   dock: {
     enabled: boolean;
@@ -82,8 +104,21 @@ export type Settings = {
     labels: boolean;
     margin: number;
     hideTaskbar: boolean;
+    showRecent: boolean;
+    recentCount: number;
+    iconPack: string;
+    magnifyRange: number;
+    profiles: { name: string; items: DockItem[] }[];
   };
-  widgets: { enabled: boolean; monitor: number; locked: boolean; snapToGrid: boolean; items: WidgetInstance[] };
+  widgets: {
+    enabled: boolean;
+    monitor: number;
+    locked: boolean;
+    snapToGrid: boolean;
+    items: WidgetInstance[];
+    profiles: { name: string; items: WidgetInstance[] }[];
+    opacity: number;
+  };
   wallpaper: {
     mode: "unmanaged" | "static" | "animated";
     staticPath: string;
@@ -103,12 +138,61 @@ export type Settings = {
     webSearchUrl: string;
     maxResults: number;
     commands: CustomCommand[];
+    unitConversion: boolean;
+    clipboardHistory: boolean;
+    clipboardLimit: number;
+    recentFiles: boolean;
+    systemCommands: boolean;
   };
   weather: { city: string; latitude: number | null; longitude: number | null; fahrenheit: boolean };
   performance: { hideOnFullscreen: boolean; metricsIntervalMs: number; lowPower: boolean; gpuAcceleration: boolean };
   startup: { launchAtLogin: boolean; openDashboard: boolean; firstRunDone: boolean };
   extensions: { disabled: string[] };
   cursors: { schemeFolder: string; original: Record<string, string> | null };
+  menubar: {
+    enabled: boolean;
+    monitor: number;
+    height: number;
+    reserveSpace: boolean;
+    showAppName: boolean;
+    showBattery: boolean;
+    showWifi: boolean;
+    showBluetooth: boolean;
+    showVolume: boolean;
+    showCpu: boolean;
+    showDate: boolean;
+    showSeconds: boolean;
+    clock24h: boolean;
+    opacity: number;
+  };
+  launchpad: {
+    enabled: boolean;
+    hotkey: string;
+    iconSize: number;
+    columns: number;
+    order: string[];
+    folders: LaunchFolder[];
+    hidden: string[];
+    byCategory: boolean;
+  };
+  notifications: {
+    enabled: boolean;
+    hotkey: string;
+    historyLimit: number;
+    groupBySource: boolean;
+    showCalendar: boolean;
+    showWeather: boolean;
+    showMedia: boolean;
+    muted: string[];
+  };
+  stage: {
+    enabled: boolean;
+    hotkey: string;
+    snapHotkeys: boolean;
+    gap: number;
+    groups: WindowGroup[];
+    minimizeOthers: boolean;
+  };
 };
 
 export type MediaInfo = {

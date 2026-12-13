@@ -40,7 +40,7 @@ pub fn describe(v: &Value) -> Option<(String, String, String, String)> {
         "battery-low" => ("Battery", "battery", "Battery low".into(), format!("{:.0}% remaining", n("percent"))),
         "toggle" => (
             "Control Center",
-            "control",
+            "sliders",
             format!("{} {}", s("label"), if v.get("on").and_then(|x| x.as_bool()).unwrap_or(false) { "on" } else { "off" }),
             String::new(),
         ),

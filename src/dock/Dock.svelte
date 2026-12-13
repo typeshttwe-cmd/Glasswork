@@ -33,8 +33,28 @@
   let shown = $state(true);
   let bouncing = $state<Record<string, number>>({});
   let menu = $state<{ index: number; entry: Entry } | null>(null);
+  type StackFile = { name: string; path: string; dir: boolean; size: number };
+  let stack = $state<{ index: number; entry: Entry; files: StackFile[]; error: string } | null>(null);
   let drag = $state<{ index: number; startX: number; startY: number; x: number; y: number; active: boolean; over: number; out: boolean } | null>(null);
   let hideTimer: number | undefined;
+
+  // Icon pack: PNG/ICO files named after the app (chrome.png, Spotify.ico).
+  let packFiles = $state<string[]>([]);
+  $effect(() => {
+    const p = s?.iconPack ?? "";
+    if (p) call<string[]>("icon_pack_list", { path: p }).then((l) => (packFiles = l));
+    else packFiles = [];
+  });
+  function packIcon(target: string | undefined, label: string): string | null {
+    if (!s?.iconPack || !packFiles.length) return null;
+    const stem = (target ?? "").split(/[\\/!]/).pop()!.replace(/\.(exe|lnk|url)$/i, "").toLowerCase();
+    for (const n of [stem, label.toLowerCase()]) {
+      for (const ext of [".png", ".ico"]) {
+        if (n && packFiles.includes(n + ext)) return imageUrl(s.iconPack.replace(/[\\/]$/, "") + "\\" + n + ext);
+      }
+    }
+    return null;
+  }
 
   const entries = $derived.by((): Entry[] => {
     if (!s) return [];
@@ -43,8 +63,8 @@
       const st = state?.items.find((x) => x.id === it.id);
       let icon: string | null = null;
       if (it.customIcon) icon = imageUrl(it.customIcon);
-      else if (it.type === "app" && it.target) icon = iconUrl(it.target, 256);
-      else if (it.type === "folder" && it.path) icon = iconUrl(it.path, 256);
+      else if (it.type === "app" && it.target) icon = packIcon(it.target, it.label) ?? iconUrl(it.target, 256);
+      else if ((it.type === "folder" || it.type === "stack") && it.path) icon = iconUrl(it.path, 256);
       else if (it.type === "trash") icon = iconUrl("::{645FF040-5081-101B-9F08-00AA002F954E}", 256, state?.trashFull ? "full" : "empty");
       return {
         key: it.id,
@@ -60,7 +80,7 @@
     });
     if (s.showRunning && state?.running.length) {
       // Running apps go before the folder/trash section, after a separator.
-      const tailStart = out.findIndex((e) => e.kind === "separator" || e.kind === "folder" || e.kind === "trash");
+      const tailStart = out.findIndex((e) => e.kind === "separator" || e.kind === "folder" || e.kind === "stack" || e.kind === "trash");
       const running: Entry[] = state.running.map((r) => ({
         key: "run:" + r.key,
         kind: "running",
@@ -99,7 +119,7 @@
         const cur = currentLength();
         const t = cur > 0 ? Math.min(1, Math.max(0, (mouse - curStart()) / cur)) : 0.5;
         const bx = t * total;
-        const radius = base * 2.6;
+        const radius = base * (s?.magnifyRange ?? 2.5);
         let acc = 0;
         for (let i = 0; i < n; i++) {
           const c = acc + sizes[i] / 2;
@@ -245,12 +265,28 @@
   async function click(e: Entry, i: number) {
     if (drag?.active) return;
     menu = null;
+    if (stack) {
+      const same = stack.index === i;
+      stack = null;
+      tick().then(syncAll);
+      if (same) return;
+    }
     if (e.kind === "running") {
       call("dock_focus_windows", { hwnds: e.windows.map((w) => w.hwnd) });
       return;
     }
     if (!e.pinnedId) return;
     const res = await call<string>("dock_click", { id: e.pinnedId }).catch(() => "error");
+    if (res === "stack" && e.target) {
+      try {
+        const files = await call<StackFile[]>("dock_stack", { path: e.target });
+        stack = { index: i, entry: e, files, error: "" };
+      } catch (err) {
+        stack = { index: i, entry: e, files: [], error: String(err) };
+      }
+      tick().then(syncAll);
+      return;
+    }
     if (res === "launched" && s?.launchAnimation !== "none") {
       bouncing = { ...bouncing, [e.key]: Date.now() };
       setTimeout(() => {
@@ -365,7 +401,10 @@
         if (inside) reveal();
         else {
           onLeave();
-          if (!drag) menu = null;
+          if (!drag) {
+            menu = null;
+            stack = null;
+          }
         }
       }),
       on("relayout", () => tick().then(() => {
@@ -423,8 +462,10 @@
               class:pulse={bouncing[e.key] && s.launchAnimation === "pulse"}
               style="width:{px}px;height:{px}px"
             >
-              {#if e.kind === "launcher"}
-                <div class="launcher"><Icon name="launcher" size={px * 0.5} /></div>
+              {#if e.kind === "launcher" && !e.icon}
+                <div class="launcher"><Icon name="search" size={px * 0.46} /></div>
+              {:else if e.kind === "launchpad" && !e.icon}
+                <div class="launcher pad"><Icon name="launcher" size={px * 0.5} /></div>
               {:else if e.icon}
                 <img src={e.icon} alt="" draggable="false" />
               {:else}
@@ -448,6 +489,40 @@
         {#if e?.icon}<img src={e.icon} alt="" />{:else}<div class="launcher"><Icon name="launcher" size={base * 0.5} /></div>{/if}
         {#if drag.out}<span class="poof">Remove</span>{/if}
       </div>
+    {/if}
+
+    {#if stack}
+      {@const slot = rowEl?.querySelectorAll(".slot")[stack.index]?.getBoundingClientRect()}
+      {#if slot}
+        <div
+          class="menu stack glass"
+          bind:this={menuEl}
+          style={s.position === "bottom"
+            ? `left:${Math.max(8, Math.min(window.innerWidth - 428, slot.left + slot.width / 2 - 210))}px;bottom:${window.innerHeight - slot.top + 10}px`
+            : s.position === "left"
+              ? `left:${slot.right + 12}px;top:${Math.max(8, Math.min(window.innerHeight - 300, slot.top - 120))}px`
+              : `right:${window.innerWidth - slot.left + 12}px;top:${Math.max(8, Math.min(window.innerHeight - 300, slot.top - 120))}px`}
+        >
+          <div class="stack-head">
+            <span>{stack.entry.label}</span>
+            <button class="open-all" onclick={() => { const p = stack!.entry.target; stack = null; if (p) call("open_target", { target: p }); tick().then(syncAll); }}>Open in Explorer</button>
+          </div>
+          {#if stack.error}
+            <div class="stack-empty">{stack.error}</div>
+          {:else if !stack.files.length}
+            <div class="stack-empty">This folder is empty.</div>
+          {:else}
+            <div class="stack-grid">
+              {#each stack.files.slice(0, 10) as f (f.path)}
+                <button class="stack-file" title={f.name} onclick={() => { stack = null; call("open_target", { target: f.path }); tick().then(syncAll); }}>
+                  <img src={iconUrl(f.path, 96)} alt="" draggable="false" />
+                  <span>{f.name}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
     {/if}
 
     {#if menu}
@@ -474,6 +549,11 @@
             <button onclick={() => menuAction("empty")}>Empty Recycle Bin…</button>
           {:else if e.kind === "launcher"}
             <button onclick={() => menuAction("open")}>Open Spotlight</button>
+          {:else if e.kind === "launchpad"}
+            <button onclick={() => menuAction("open")}>Open Launchpad</button>
+          {:else if e.kind === "stack"}
+            <button onclick={() => menuAction("open")}>Show Stack</button>
+            <button onclick={() => menuAction("reveal")}>Open in Explorer</button>
           {:else if e.kind === "folder"}
             <button onclick={() => menuAction("open")}>Open</button>
             <button onclick={() => menuAction("reveal")}>Show in Explorer</button>
@@ -658,6 +738,64 @@
       linear-gradient(180deg, rgb(255 255 255 / 0.35), transparent 50%),
       linear-gradient(160deg, #6e8bff, #a259ff 60%, #ff6bcb);
     box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.4);
+  }
+  .launcher.pad {
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / 0.3), transparent 50%),
+      linear-gradient(160deg, #8e9aaf, #4a5163);
+  }
+  .menu.stack {
+    width: 420px;
+    max-width: none;
+    padding: 10px;
+  }
+  .stack-head {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 4px 8px;
+    font-weight: 650;
+  }
+  .menu .open-all {
+    width: auto;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 11px;
+    background: var(--fill-2);
+    font-size: 11.5px;
+  }
+  .stack-grid {
+    position: relative;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+  }
+  .menu .stack-file {
+    flex-direction: column;
+    height: auto;
+    gap: 5px;
+    padding: 6px 2px;
+    border-radius: 8px;
+  }
+  .stack-file img {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+  }
+  .stack-file span {
+    max-width: 100%;
+    font-size: 11px;
+    text-align: center;
+  }
+  .stack-empty {
+    position: relative;
+    z-index: 3;
+    padding: 18px;
+    text-align: center;
+    color: var(--text-2);
   }
   .launcher.generic {
     background: linear-gradient(180deg, #9aa3b5, #5d6577);
