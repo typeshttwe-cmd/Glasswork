@@ -187,6 +187,30 @@ pub fn foreground_app() -> Option<isize> {
     }
 }
 
+/// The visible frame of a window (without the invisible resize borders),
+/// as (left, top, right, bottom) in physical pixels. None when minimized.
+pub fn frame_rect(h: isize) -> Option<(i32, i32, i32, i32)> {
+    use windows::Win32::Graphics::Dwm::DWMWA_EXTENDED_FRAME_BOUNDS;
+    let hw = hwnd(h);
+    unsafe {
+        if IsIconic(hw).as_bool() {
+            return None;
+        }
+        let mut r = RECT::default();
+        if DwmGetWindowAttribute(
+            hw,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut r as *mut _ as *mut _,
+            std::mem::size_of::<RECT>() as u32,
+        )
+        .is_err()
+        {
+            GetWindowRect(hw, &mut r).ok()?;
+        }
+        Some((r.left, r.top, r.right, r.bottom))
+    }
+}
+
 /// Work area (left, top, right, bottom) of the monitor a window is on.
 pub fn work_area_of(h: isize) -> Option<(i32, i32, i32, i32)> {
     use windows::Win32::Graphics::Gdi::{

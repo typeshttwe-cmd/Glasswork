@@ -63,7 +63,7 @@ Hover (or click) to expand it; tabs in the expanded island switch between media,
 - Click a pinned app to open it, or to focus or minimize its window; with several windows it cycles through them. Apps that are open but not pinned appear after the separator.
 - **Right-click** an icon for its window list, New Window, Show in Explorer, Keep in Dock, Remove, and Quit.
 - **Drag** to reorder, drag an icon out to remove it, and drop files, folders or shortcuts onto the Dock to pin them.
-- Bottom, left or right; icon size, transparency, five styles and auto-hide. While the Dock is on, the Windows taskbar is hidden (turn off "Hide the Windows taskbar" in Dashboard › Dock to keep it).
+- Bottom, left or right; icon size, transparency, five styles, auto-hide, and **smart hide** (on by default: the Dock steps aside only while the window in front overlaps it). While the Dock is on, the Windows taskbar is hidden, and hidden again the moment Windows tries to show it for an opening or flashing app; it still appears for the Start menu (turn off "Hide the Windows taskbar" in Dashboard › Dock to keep it).
 - Folders, **stacks** (a folder such as Downloads that opens as a grid of its newest files), a Launchpad tile, a Recycle Bin that shows when it is full (right-click › Empty), a Spotlight button, and separators.
 - **Icon packs**: a folder of PNG/ICO files named after apps replaces their icons. **Layouts**: save the Dock's items as a named layout and switch between layouts.
 

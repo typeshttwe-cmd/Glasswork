@@ -188,8 +188,10 @@ fn main() {
     };
     let recovered = loaded.recovered_from.is_some() || loaded.source == LoadSource::Backup;
 
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+    let mut builder = tauri::Builder::default();
+    // A sandboxed test copy runs beside the real one instead of handing over to it.
+    if !sandbox() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             // `glasswork --quit` (used by the uninstaller) closes the running copy
             // cleanly, putting the taskbar and the rest back.
             if args.iter().any(|a| a == "--quit") {
@@ -199,7 +201,9 @@ fn main() {
             } else {
                 overlay::show_dashboard(app, None);
             }
-        }))
+        }));
+    }
+    builder
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -270,6 +274,7 @@ fn main() {
             commands::quit_app,
             commands::builtin,
             commands::overlay_visible,
+            commands::dock_covered,
             commands::weather_get,
             commands::weather_geocode,
             commands::extensions_list,
@@ -341,6 +346,9 @@ fn main() {
             // Puts the taskbar back if this process dies without cleaning up.
             if !sandbox() {
                 winmgr::spawn_watchdog();
+                // Hides the taskbar again the moment Windows shows it (an app
+                // opening or flashing) while the Dock replaces it.
+                glasswork_win::taskbar::watch();
             }
             services::spawn(handle.clone());
             services::sync_clipboard_history(&handle);

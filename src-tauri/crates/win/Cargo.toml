@@ -21,6 +21,7 @@ features = [
     "UI_ViewManagement",
     "Web_Http",
     "Win32_Foundation",
+    "Win32_UI_Accessibility",
     "Win32_Devices_Display",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",

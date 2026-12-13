@@ -143,6 +143,7 @@ const handlers: Record<string, (a: any) => any> = {
   weather_geocode: () => [{ name: "Chișinău", region: "Chișinău Municipality", country: "Moldova", latitude: 47.0, longitude: 28.86 }],
   last_activity: () => null,
   focus_get: () => false,
+  dock_covered: () => false,
   notices_list: () => [
     { id: 3, at: Date.now() - 60_000, kind: "download-done", source: "Downloads", icon: "download", title: "Download finished", body: "Glasswork_2.0.0_x64-setup.exe" },
     { id: 2, at: Date.now() - 900_000, kind: "track", source: "Music", icon: "music", title: "Midnight City", body: "M83" },

@@ -50,6 +50,7 @@ fn fast_loop(app: AppHandle) {
     let mut last_media: Option<win::media::MediaInfo> = None;
     let mut last_track = String::new();
     let mut last_dock = serde_json::Value::Null;
+    let mut last_covered = false;
     let mut last_timer_emit = Instant::now() - Duration::from_secs(10);
     let mut dl = downloads::Watcher::new();
     let mut tick: u64 = 0;
@@ -171,6 +172,14 @@ fn fast_loop(app: AppHandle) {
                     };
                     let _ = app.emit_to("menubar", "foreground", v);
                 }
+            }
+
+            // Smart hide: tell the Dock whether the front window overlaps it.
+            let covered = s.dock.enabled && s.dock.smart_hide && dock_covered();
+            if covered != last_covered {
+                last_covered = covered;
+                DOCK_COVERED.store(covered, Ordering::Relaxed);
+                let _ = app.emit_to("dock", "dock-covered", covered);
             }
 
             if s.dock.enabled {
@@ -396,4 +405,21 @@ pub fn sync_clipboard_history(app: &AppHandle) {
         }
     };
     win::clipboard::watch(on_change, keep);
+}
+
+/// Last smart-hide answer, for a Dock page that just loaded.
+pub static DOCK_COVERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// True when the front app window overlaps where the Dock sits.
+fn dock_covered() -> bool {
+    let Some(zone) = *crate::overlay::DOCK_ZONE.lock() else {
+        return false;
+    };
+    let Some(h) = win::winlist::foreground_app() else {
+        return false;
+    };
+    let Some((l, t, r, b)) = win::winlist::frame_rect(h) else {
+        return false;
+    };
+    l < zone.2 && r > zone.0 && t < zone.3 && b > zone.1
 }

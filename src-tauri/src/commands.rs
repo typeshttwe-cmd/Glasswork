@@ -761,6 +761,12 @@ pub fn last_activity(state: State<AppState>) -> Option<Value> {
     state.last_activity.lock().clone()
 }
 
+/// Smart hide: whether the front window overlaps the Dock right now.
+#[tauri::command]
+pub fn dock_covered() -> bool {
+    crate::services::DOCK_COVERED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Whether this overlay is currently shown (panels and the dashboard: true).
 #[tauri::command]
 pub fn overlay_visible(window: WebviewWindow) -> bool {

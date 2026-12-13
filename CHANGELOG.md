@@ -2,6 +2,18 @@
 
 All notable changes to Glasswork. Versions follow [Semantic Versioning](https://semver.org).
 
+## 2.0.1 — 2026-12-13
+
+### Fixed
+- **Launchpad pages no longer go blank** when you switch pages. All pages now stay loaded side by side and slide, instead of being rebuilt and faded in each time.
+- **The taskbar stays gone while the Dock replaces it.** Windows brings the taskbar back when an app opens or flashes for attention; Glasswork now hides it again the instant that happens (on every monitor) instead of up to a second later. It still appears for the Start menu and search, and comes back as before when you quit.
+
+### New
+- **Dock smart hide** (on by default): the Dock stays on screen until the window in front overlaps it, then slides away; it returns when that window moves away or when you touch the screen edge. Dashboard › Dock › Hiding.
+
+### Testing
+- A sandboxed test copy (`GLASSWORK_SANDBOX=1`) now runs alongside an installed Glasswork instead of handing over to it.
+
 ## 2.0.0 — 2026-12-13
 
 A stability-first overhaul: one window manager owns every overlay, a watchdog protects the taskbar, and six new surfaces join the desktop.

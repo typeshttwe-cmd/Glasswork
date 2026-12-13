@@ -131,6 +131,7 @@
     "monitor": -1,
     "autohide": false,
     "autohideDelayMs": 350,
+    "smartHide": true,
     "showIndicators": true,
     "showRunning": true,
     "theme": "glass",

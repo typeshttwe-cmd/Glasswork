@@ -142,7 +142,14 @@
   <Row label="Automatically hide and show the Dock" disabled={!d.dock.enabled}>
     <Toggle bind:value={d.dock.autohide} />
   </Row>
-  <Row label="Show delay" disabled={!d.dock.enabled || !d.dock.autohide}>
+  <Row
+    label="Smart hide"
+    desc="Hide the Dock only while the window in front overlaps it; touch the screen edge to bring it back."
+    disabled={!d.dock.enabled || d.dock.autohide}
+  >
+    <Toggle bind:value={d.dock.smartHide} />
+  </Row>
+  <Row label="Show delay" disabled={!d.dock.enabled || (!d.dock.autohide && !d.dock.smartHide)}>
     <Slider bind:value={d.dock.autohideDelayMs} min={0} max={1000} step={50} format={(v) => `${v} ms`} />
   </Row>
   <Row label="Hide the Windows taskbar" desc="The Dock takes its place at the bottom of the screen.">

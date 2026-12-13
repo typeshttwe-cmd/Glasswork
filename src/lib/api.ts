@@ -96,6 +96,7 @@ export type Settings = {
     monitor: number;
     autohide: boolean;
     autohideDelayMs: number;
+    smartHide: boolean;
     showIndicators: boolean;
     showRunning: boolean;
     theme: DockTheme;

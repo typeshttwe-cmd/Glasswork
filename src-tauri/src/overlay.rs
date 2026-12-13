@@ -36,6 +36,10 @@ pub fn release_menubar() {
 }
 
 static LAST_PLATE: LazyLock<Mutex<Option<(Rect, f64)>>> = LazyLock::new(Default::default);
+/// Where the Dock last was on screen while shown (left, top, right,
+/// bottom, physical pixels); kept while it is hidden, for smart hide.
+pub static DOCK_ZONE: LazyLock<Mutex<Option<(i32, i32, i32, i32)>>> =
+    LazyLock::new(Default::default);
 
 /// Same args for every webview: they share one WebView2 environment, which
 /// requires identical arguments.
@@ -500,6 +504,7 @@ pub fn place_dock_plate(app: &AppHandle, r: Option<Rect>, radius: f64) {
     let y = g.y + ((r.y + 1.0) * sc).round() as i32;
     let w = ((r.w - 2.0) * sc).round() as i32;
     let h = ((r.h - 2.0) * sc).round() as i32;
+    *DOCK_ZONE.lock() = Some((x, y, x + w, y + h));
     glass::place_plate(
         plate,
         dock,

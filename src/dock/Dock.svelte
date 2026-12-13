@@ -37,6 +37,9 @@
   let stack = $state<{ index: number; entry: Entry; files: StackFile[]; error: string } | null>(null);
   let drag = $state<{ index: number; startX: number; startY: number; x: number; y: number; active: boolean; over: number; out: boolean } | null>(null);
   let hideTimer: number | undefined;
+  // Smart hide: the front window overlaps the Dock (reported by Rust).
+  let covered = $state(false);
+  const autoHiding = $derived(!!s?.autohide || (!!s?.smartHide && covered));
 
   // Icon pack: PNG/ICO files named after the app (chrome.png, Spotify.ico).
   let packFiles = $state<string[]>([]);
@@ -174,14 +177,14 @@
   // ------------------------------------------------------- auto-hide
 
   function scheduleHide() {
-    if (!s?.autohide) return;
+    if (!autoHiding) return;
     clearTimeout(hideTimer);
     hideTimer = window.setTimeout(() => {
       if (!menu && !drag) {
         shown = false;
         tick().then(syncAll);
       }
-    }, s.autohideDelayMs);
+    }, s?.autohideDelayMs ?? 350);
   }
 
   function reveal() {
@@ -194,7 +197,7 @@
   }
 
   $effect(() => {
-    if (s && !s.autohide && !shown) {
+    if (s && !autoHiding && !shown) {
       shown = true;
       tick().then(syncAll);
     }
@@ -397,6 +400,11 @@
 
   onMount(() => {
     const subs = [
+      on<boolean>("dock-covered", (v) => {
+        covered = v;
+        // A window moved over the Dock: slide away unless the pointer is on it.
+        if (v && mouse === null) tick().then(scheduleHide);
+      }),
       on<boolean>("hover", (inside) => {
         if (inside) reveal();
         else {
@@ -418,6 +426,7 @@
       syncAll();
     });
     if (s?.autohide) shown = false;
+    call<boolean>("dock_covered").then((v) => (covered = v));
     setTimeout(syncAll, 50);
     setTimeout(syncAll, 600);
     return () => subs.forEach((p) => p.then((u) => u()));

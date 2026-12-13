@@ -116,6 +116,7 @@
   const list = $derived(query ? results : cells);
   const pages = $derived(Math.max(1, Math.ceil(list.length / perPage)));
   const pageCells = $derived(list.slice(page * perPage, page * perPage + perPage));
+  const chunks = $derived(Array.from({ length: pages }, (_, p) => list.slice(p * perPage, (p + 1) * perPage)));
   const folderCell = $derived(cells.find((c) => c.kind === "folder" && c.folder.id === openFolder) as Extract<Cell, { kind: "folder" }> | undefined);
 
   async function save() {
@@ -302,7 +303,7 @@
   class="pad"
   class:shown
   onclick={(e) => {
-    if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains("page")) close();
+    if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains("page") || (e.target as HTMLElement).classList.contains("strip")) close();
   }}
   onwheel={wheel}
 >
@@ -329,13 +330,18 @@
     </div>
   {:else}
     <div class="grid" bind:this={gridEl} style:--cols={cols} style:--size="{size}px">
-      {#key page + query}
-        <div class="page">
-          {#each pageCells as c, i (cellId(c))}
+      <!-- Every page stays loaded side by side; switching slides the strip.
+           (Rebuilding a page and fading it in could leave a transparent
+           window blank.) -->
+      <div class="strip" style:transform="translateX({-page * 100}%)">
+        {#each chunks as chunk, pi (pi)}
+        <div class="page" aria-hidden={pi !== page}>
+          {#each chunk as c, i (cellId(c))}
             {@const id = cellId(c)}
             <button
               class="tile"
-              class:sel={i === sel && query !== ""}
+              tabindex={pi === page ? 0 : -1}
+              class:sel={pi === page && i === sel && query !== ""}
               class:over={overId === id}
               class:dragging={dragId === id}
               draggable={!query}
@@ -373,7 +379,8 @@
             </button>
           {/each}
         </div>
-      {/key}
+        {/each}
+      </div>
     </div>
 
     {#if pages > 1}
@@ -513,22 +520,22 @@
   .grid {
     flex: 1;
     width: 100%;
-    display: grid;
-    place-items: center;
-    padding: 26px 60px 0;
+    min-height: 0;
+    overflow: hidden;
+    padding: 26px 0 0;
+  }
+  .strip {
+    display: flex;
+    height: 100%;
+    transition: transform calc(0.38s * var(--speed)) var(--ease-out);
   }
   .page {
+    flex: 0 0 100%;
     display: grid;
     grid-template-columns: repeat(var(--cols), calc(var(--size) + 56px));
     gap: 18px 8px;
-    align-content: start;
-    animation: page-in calc(0.28s * var(--speed)) var(--ease-out);
-  }
-  @keyframes page-in {
-    from {
-      opacity: 0;
-      transform: translateX(24px);
-    }
+    justify-content: center;
+    align-content: center;
   }
   .tile {
     display: flex;

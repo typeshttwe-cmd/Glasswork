@@ -317,6 +317,9 @@ pub struct Dock {
     pub monitor: i32,
     pub autohide: bool,
     pub autohide_delay_ms: u32,
+    /// Hide only while the front window overlaps the Dock (like macOS
+    /// windows pushing the Dock away); otherwise it stays visible.
+    pub smart_hide: bool,
     pub show_indicators: bool,
     /// Show running apps that are not pinned, after a separator.
     pub show_running: bool,
@@ -408,6 +411,7 @@ impl Default for Dock {
             monitor: -1,
             autohide: false,
             autohide_delay_ms: 350,
+            smart_hide: true,
             show_indicators: true,
             show_running: true,
             theme: DockTheme::Glass,
@@ -1050,7 +1054,11 @@ mod tests {
         // Removing it afterwards is respected.
         s.dock.items.remove(0);
         s.sanitize();
-        assert!(!s.dock.items.iter().any(|i| i.kind == DockItemKind::Launchpad));
+        assert!(!s
+            .dock
+            .items
+            .iter()
+            .any(|i| i.kind == DockItemKind::Launchpad));
     }
 
     #[test]
