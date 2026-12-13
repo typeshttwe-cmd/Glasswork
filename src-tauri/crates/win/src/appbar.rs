@@ -5,7 +5,9 @@
 //! drops the reservation itself.
 
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
-use windows::Win32::UI::Shell::{SHAppBarMessage, ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, APPBARDATA};
+use windows::Win32::UI::Shell::{
+    SHAppBarMessage, ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, APPBARDATA,
+};
 use windows::Win32::UI::WindowsAndMessaging::WM_APP;
 
 fn data(hwnd: isize) -> APPBARDATA {
@@ -26,7 +28,12 @@ pub fn reserve_top(hwnd: isize, mon: (i32, i32, i32, i32), height: i32) -> (i32,
         // ABM_NEW on an already registered window just fails; harmless.
         SHAppBarMessage(ABM_NEW, &mut d);
         d.uEdge = ABE_TOP;
-        d.rc = RECT { left: mon.0, top: mon.1, right: mon.2, bottom: mon.1 + height };
+        d.rc = RECT {
+            left: mon.0,
+            top: mon.1,
+            right: mon.2,
+            bottom: mon.1 + height,
+        };
         SHAppBarMessage(ABM_QUERYPOS, &mut d);
         d.rc.bottom = d.rc.top + height;
         SHAppBarMessage(ABM_SETPOS, &mut d);

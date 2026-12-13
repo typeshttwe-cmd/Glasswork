@@ -39,7 +39,9 @@ pub fn wallpapers() -> Res<Vec<MonitorWallpaper>> {
         };
         let n = d.GetMonitorDevicePathCount().ctx("monitors")?;
         for i in 0..n {
-            let Ok(id) = d.GetMonitorDevicePathAt(i) else { continue };
+            let Ok(id) = d.GetMonitorDevicePathAt(i) else {
+                continue;
+            };
             let rect = d.GetMonitorRECT(PCWSTR(id.0)).unwrap_or_default();
             let path = d
                 .GetWallpaper(PCWSTR(id.0))
@@ -69,7 +71,8 @@ pub fn wallpapers() -> Res<Vec<MonitorWallpaper>> {
 pub fn set_wallpaper(path: &str) -> Res<()> {
     let d = dw()?;
     unsafe {
-        d.SetWallpaper(PCWSTR::null(), &hstr(path)).ctx("set wallpaper")?;
+        d.SetWallpaper(PCWSTR::null(), &hstr(path))
+            .ctx("set wallpaper")?;
         let _ = d.SetPosition(DWPOS_FILL);
     }
     Ok(())
@@ -88,18 +91,48 @@ pub fn worker_w() -> Option<HWND> {
     unsafe {
         let progman = FindWindowW(windows::core::w!("Progman"), PCWSTR::null()).ok()?;
         // Ask Progman to spawn the WorkerW behind the icons.
-        let _ = SendMessageTimeoutW(progman, 0x052C, WPARAM(0xD), LPARAM(0x1), SMTO_NORMAL, 1000, None);
-        let _ = SendMessageTimeoutW(progman, 0x052C, WPARAM(0), LPARAM(0), SMTO_NORMAL, 1000, None);
+        let _ = SendMessageTimeoutW(
+            progman,
+            0x052C,
+            WPARAM(0xD),
+            LPARAM(0x1),
+            SMTO_NORMAL,
+            1000,
+            None,
+        );
+        let _ = SendMessageTimeoutW(
+            progman,
+            0x052C,
+            WPARAM(0),
+            LPARAM(0),
+            SMTO_NORMAL,
+            1000,
+            None,
+        );
 
         // 24H2+: WorkerW is a child of Progman.
-        if let Ok(w) = FindWindowExW(Some(progman), None, windows::core::w!("WorkerW"), PCWSTR::null()) {
+        if let Ok(w) = FindWindowExW(
+            Some(progman),
+            None,
+            windows::core::w!("WorkerW"),
+            PCWSTR::null(),
+        ) {
             return Some(w);
         }
         // Classic: the WorkerW that follows the window hosting SHELLDLL_DefView.
         unsafe extern "system" fn cb(h: HWND, data: LPARAM) -> windows::core::BOOL {
             let out = &mut *(data.0 as *mut Option<HWND>);
-            if FindWindowExW(Some(h), None, windows::core::w!("SHELLDLL_DefView"), PCWSTR::null()).is_ok() {
-                if let Ok(w) = FindWindowExW(None, Some(h), windows::core::w!("WorkerW"), PCWSTR::null()) {
+            if FindWindowExW(
+                Some(h),
+                None,
+                windows::core::w!("SHELLDLL_DefView"),
+                PCWSTR::null(),
+            )
+            .is_ok()
+            {
+                if let Ok(w) =
+                    FindWindowExW(None, Some(h), windows::core::w!("WorkerW"), PCWSTR::null())
+                {
                     *out = Some(w);
                 }
             }
@@ -118,7 +151,11 @@ pub fn attach_behind_icons(child: isize, rect: RECT) -> Res<()> {
     let host = worker_w().ok_or("Could not find the desktop wallpaper layer")?;
     unsafe {
         let style = GetWindowLongPtrW(child, GWL_STYLE);
-        SetWindowLongPtrW(child, GWL_STYLE, (style | WS_CHILD.0 as isize) & !(WS_POPUP.0 as isize));
+        SetWindowLongPtrW(
+            child,
+            GWL_STYLE,
+            (style | WS_CHILD.0 as isize) & !(WS_POPUP.0 as isize),
+        );
         SetParent(child, Some(host)).ctx("reparent")?;
         // WorkerW's client area starts at the virtual-screen origin.
         let vx = GetSystemMetrics(SM_XVIRTUALSCREEN);

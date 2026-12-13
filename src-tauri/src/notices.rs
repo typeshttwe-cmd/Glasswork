@@ -12,7 +12,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
 fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 /// Turns an island activity into a notification, or None for kinds that
@@ -29,25 +32,56 @@ pub fn describe(v: &Value) -> Option<(String, String, String, String)> {
     let out = match kind.as_str() {
         "track" => ("Music", "music", s("title"), s("artist")),
         "timer-done" => ("Clock", "timer", "Timer finished".into(), s("label")),
-        "download-done" => ("Downloads", "download", "Download finished".into(), s("name")),
-        "download-stopped" => ("Downloads", "download", "Download stopped".into(), s("name")),
+        "download-done" => (
+            "Downloads",
+            "download",
+            "Download finished".into(),
+            s("name"),
+        ),
+        "download-stopped" => (
+            "Downloads",
+            "download",
+            "Download stopped".into(),
+            s("name"),
+        ),
         "power" => (
             "Battery",
             "battery",
-            if v.get("plugged").and_then(|x| x.as_bool()).unwrap_or(false) { "Charging".into() } else { "On battery".into() },
+            if v.get("plugged").and_then(|x| x.as_bool()).unwrap_or(false) {
+                "Charging".into()
+            } else {
+                "On battery".into()
+            },
             format!("{:.0}%", n("percent")),
         ),
-        "battery-low" => ("Battery", "battery", "Battery low".into(), format!("{:.0}% remaining", n("percent"))),
+        "battery-low" => (
+            "Battery",
+            "battery",
+            "Battery low".into(),
+            format!("{:.0}% remaining", n("percent")),
+        ),
         "toggle" => (
             "Control Center",
             "sliders",
-            format!("{} {}", s("label"), if v.get("on").and_then(|x| x.as_bool()).unwrap_or(false) { "on" } else { "off" }),
+            format!(
+                "{} {}",
+                s("label"),
+                if v.get("on").and_then(|x| x.as_bool()).unwrap_or(false) {
+                    "on"
+                } else {
+                    "off"
+                }
+            ),
             String::new(),
         ),
         "focus" => (
             "Focus",
             "moon",
-            if v.get("on").and_then(|x| x.as_bool()).unwrap_or(false) { "Focus on".into() } else { "Focus off".into() },
+            if v.get("on").and_then(|x| x.as_bool()).unwrap_or(false) {
+                "Focus on".into()
+            } else {
+                "Focus off".into()
+            },
             String::new(),
         ),
         "notice" => ("Glasswork", "info", s("title"), s("body")),
@@ -71,7 +105,9 @@ pub fn record(app: &AppHandle, v: &Value) {
     if s.notifications.muted.iter().any(|m| m == kind) {
         return;
     }
-    let Some((source, icon, title, body)) = describe(v) else { return };
+    let Some((source, icon, title, body)) = describe(v) else {
+        return;
+    };
     let id = state.notice_seq.fetch_add(1, Ordering::Relaxed);
     let n = json!({"id": id, "at": now_ms(), "kind": kind, "source": source, "icon": icon, "title": title, "body": body});
     {
@@ -83,7 +119,12 @@ pub fn record(app: &AppHandle, v: &Value) {
 }
 
 pub fn list(app: &AppHandle) -> Vec<Value> {
-    app.state::<AppState>().notices.lock().iter().cloned().collect()
+    app.state::<AppState>()
+        .notices
+        .lock()
+        .iter()
+        .cloned()
+        .collect()
 }
 
 pub fn dismiss(app: &AppHandle, id: Option<u64>, source: Option<String>) {

@@ -75,7 +75,10 @@ fn friendly_source(app_id: &str) -> String {
 
 impl Media {
     pub fn new() -> Res<Self> {
-        let mgr = Manager::RequestAsync().ctx("media manager")?.join().ctx("media manager")?;
+        let mgr = Manager::RequestAsync()
+            .ctx("media manager")?
+            .join()
+            .ctx("media manager")?;
         Ok(Self {
             mgr,
             art_key: String::new(),
@@ -94,13 +97,23 @@ impl Media {
         let props = s.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
         let title = props.Title().map(|t| t.to_string()).unwrap_or_default();
         let artist = props.Artist().map(|t| t.to_string()).unwrap_or_default();
-        let album = props.AlbumTitle().map(|t| t.to_string()).unwrap_or_default();
+        let album = props
+            .AlbumTitle()
+            .map(|t| t.to_string())
+            .unwrap_or_default();
         if title.is_empty() && artist.is_empty() {
             return None;
         }
-        let source = friendly_source(&s.SourceAppUserModelId().map(|t| t.to_string()).unwrap_or_default());
+        let source = friendly_source(
+            &s.SourceAppUserModelId()
+                .map(|t| t.to_string())
+                .unwrap_or_default(),
+        );
         let info = s.GetPlaybackInfo().ok()?;
-        let playing = info.PlaybackStatus().map(|p| p == Status::Playing).unwrap_or(false);
+        let playing = info
+            .PlaybackStatus()
+            .map(|p| p == Status::Playing)
+            .unwrap_or(false);
         let (can_next, can_previous, can_seek) = info
             .Controls()
             .map(|c| {
@@ -185,8 +198,12 @@ fn read_stream(r: &windows::Storage::Streams::IRandomAccessStreamReference) -> R
     if size == 0 || size > 8 * 1024 * 1024 {
         return Err("art size".into());
     }
-    let mime = stream.ContentType().map(|t| t.to_string()).unwrap_or_default();
-    let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0).ctx("art")?).ctx("art")?;
+    let mime = stream
+        .ContentType()
+        .map(|t| t.to_string())
+        .unwrap_or_default();
+    let reader =
+        DataReader::CreateDataReader(&stream.GetInputStreamAt(0).ctx("art")?).ctx("art")?;
     reader.LoadAsync(size).ctx("art")?.join().ctx("art")?;
     let mut buf = vec![0u8; size as usize];
     reader.ReadBytes(&mut buf).ctx("art")?;

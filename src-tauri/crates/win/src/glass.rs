@@ -12,7 +12,7 @@
 //! Plates are click-through (layered + transparent) so they never steal
 //! input, and they carry no content of their own.
 
-use crate::{wide, pcwstr, Res};
+use crate::{pcwstr, wide, Res};
 use std::sync::Once;
 use windows::core::{BOOL, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, WPARAM};
@@ -20,7 +20,9 @@ use windows::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
     DWM_WINDOW_CORNER_PREFERENCE,
 };
-use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, GetStockObject, SetWindowRgn, BLACK_BRUSH, HBRUSH};
+use windows::Win32::Graphics::Gdi::{
+    CreateRoundRectRgn, GetStockObject, SetWindowRgn, BLACK_BRUSH, HBRUSH,
+};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -45,7 +47,10 @@ fn swca() -> Option<Swca> {
     unsafe {
         let user32 = GetModuleHandleW(windows::core::w!("user32.dll")).ok()?;
         let f = GetProcAddress(user32, windows::core::s!("SetWindowCompositionAttribute"))?;
-        Some(std::mem::transmute::<unsafe extern "system" fn() -> isize, Swca>(f))
+        Some(std::mem::transmute::<
+            unsafe extern "system" fn() -> isize,
+            Swca,
+        >(f))
     }
 }
 
@@ -72,10 +77,16 @@ pub fn set_backdrop(hwnd: isize, backdrop: Backdrop, tint_abgr: u32) -> Res<()> 
     let f = swca().ok_or("SetWindowCompositionAttribute is unavailable")?;
     let (state, gradient) = match backdrop {
         Backdrop::None => (0, 0),
-        Backdrop::Tint => (2, (tint_abgr & 0x00FF_FFFF) | (tint_abgr & 0xFF00_0000).max(0x0100_0000)),
+        Backdrop::Tint => (
+            2,
+            (tint_abgr & 0x00FF_FFFF) | (tint_abgr & 0xFF00_0000).max(0x0100_0000),
+        ),
         Backdrop::Blur => (3, tint_abgr),
         // Acrylic with zero alpha misrenders; keep at least 1.
-        Backdrop::Acrylic => (4, (tint_abgr & 0x00FF_FFFF) | (tint_abgr & 0xFF00_0000).max(0x0100_0000)),
+        Backdrop::Acrylic => (
+            4,
+            (tint_abgr & 0x00FF_FFFF) | (tint_abgr & 0xFF00_0000).max(0x0100_0000),
+        ),
     };
     let mut policy = AccentPolicy {
         state,
@@ -96,7 +107,11 @@ pub fn set_backdrop(hwnd: isize, backdrop: Backdrop, tint_abgr: u32) -> Res<()> 
 
 /// Windows 11 rounded window corners (anti-aliased, drawn by DWM).
 pub fn set_rounded(hwnd: isize, round: bool) {
-    let pref: DWM_WINDOW_CORNER_PREFERENCE = if round { DWMWCP_ROUND } else { DWMWCP_DONOTROUND };
+    let pref: DWM_WINDOW_CORNER_PREFERENCE = if round {
+        DWMWCP_ROUND
+    } else {
+        DWMWCP_DONOTROUND
+    };
     unsafe {
         let _ = DwmSetWindowAttribute(
             HWND(hwnd as *mut _),
@@ -121,7 +136,11 @@ fn set_ex_style(hwnd: isize, v: u32) {
 /// dock and island never steal focus from the app being used.
 pub fn set_no_activate(hwnd: isize, on: bool) {
     let s = ex_style(hwnd);
-    let n = if on { s | WS_EX_NOACTIVATE.0 } else { s & !WS_EX_NOACTIVATE.0 };
+    let n = if on {
+        s | WS_EX_NOACTIVATE.0
+    } else {
+        s & !WS_EX_NOACTIVATE.0
+    };
     if n != s {
         set_ex_style(hwnd, n);
     }
@@ -190,7 +209,10 @@ pub fn cursor() -> (i32, i32) {
 
 pub fn mouse_buttons_down() -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
-    unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 || (GetAsyncKeyState(VK_RBUTTON.0 as i32) as u16 & 0x8000) != 0 }
+    unsafe {
+        (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0
+            || (GetAsyncKeyState(VK_RBUTTON.0 as i32) as u16 & 0x8000) != 0
+    }
 }
 
 // ------------------------------------------------------------------ plates
@@ -247,7 +269,16 @@ pub fn create_plate(backdrop: Backdrop, tint_abgr: u32) -> Res<isize> {
 
 /// Moves a plate to a physical-pixel rectangle with rounded corners and
 /// slots it directly beneath `above` in the z-order.
-pub fn place_plate(plate: isize, above: isize, x: i32, y: i32, w: i32, h: i32, radius: i32, visible: bool) {
+pub fn place_plate(
+    plate: isize,
+    above: isize,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    radius: i32,
+    visible: bool,
+) {
     let hp = HWND(plate as *mut _);
     unsafe {
         if !visible || w <= 0 || h <= 0 {

@@ -20,7 +20,8 @@ impl Audio {
     /// The calling thread must have COM initialized.
     pub fn new() -> Res<Self> {
         let enumerator: IMMDeviceEnumerator =
-            unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }.ctx("audio enumerator")?;
+            unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
+                .ctx("audio enumerator")?;
         Ok(Self {
             enumerator,
             endpoint: None,
@@ -38,9 +39,14 @@ impl Audio {
             let id = dev.GetId().ctx("device id")?;
             let id_s = id.to_string().unwrap_or_default();
             windows::Win32::System::Com::CoTaskMemFree(Some(id.0 as _));
-            let stale = self.endpoint.as_ref().map(|(i, _)| i != &id_s).unwrap_or(true);
+            let stale = self
+                .endpoint
+                .as_ref()
+                .map(|(i, _)| i != &id_s)
+                .unwrap_or(true);
             if stale {
-                let ep: IAudioEndpointVolume = dev.Activate(CLSCTX_ALL, None).ctx("endpoint volume")?;
+                let ep: IAudioEndpointVolume =
+                    dev.Activate(CLSCTX_ALL, None).ctx("endpoint volume")?;
                 self.endpoint = Some((id_s, ep));
             }
         }

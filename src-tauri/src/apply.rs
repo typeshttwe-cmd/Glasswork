@@ -53,7 +53,10 @@ pub fn apply(app: &AppHandle, mut new: Settings) -> Result<Settings, String> {
     new.sanitize();
     let state = app.state::<AppState>();
     let old = std::mem::replace(&mut *state.settings.write(), new.clone());
-    state.store.save(&new).map_err(|e| format!("Could not save settings: {e}"))?;
+    state
+        .store
+        .save(&new)
+        .map_err(|e| format!("Could not save settings: {e}"))?;
 
     let mut errors = Vec::new();
     if let Err(e) = sync_windows_side(app, &old, &new) {
@@ -93,6 +96,9 @@ pub fn apply(app: &AppHandle, mut new: Settings) -> Result<Settings, String> {
 pub fn sync_windows_side(app: &AppHandle, old: &Settings, new: &Settings) -> Result<(), String> {
     let state = app.state::<AppState>();
     let mut errors: Vec<String> = Vec::new();
+    if crate::sandbox() {
+        return Ok(());
+    }
 
     // Taskbar auto-hide.
     let want_hidden = new.dock.enabled && new.dock.hide_taskbar;
@@ -122,8 +128,12 @@ pub fn sync_windows_side(app: &AppHandle, old: &Settings, new: &Settings) -> Res
     }
 
     // Launch at login.
-    if old.startup.launch_at_login != new.startup.launch_at_login || new.startup.launch_at_login != win::session::launch_at_login() {
-        let exe = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    if old.startup.launch_at_login != new.startup.launch_at_login
+        || new.startup.launch_at_login != win::session::launch_at_login()
+    {
+        let exe = std::env::current_exe()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default();
         if let Err(e) = win::session::set_launch_at_login(new.startup.launch_at_login, &exe) {
             errors.push(format!("Launch at login: {e}"));
         }
@@ -132,7 +142,9 @@ pub fn sync_windows_side(app: &AppHandle, old: &Settings, new: &Settings) -> Res
     // Wallpaper.
     let w_old = &old.wallpaper;
     let w_new = &new.wallpaper;
-    let changed = w_old.mode != w_new.mode || w_old.static_path != w_new.static_path || w_old.animated_path != w_new.animated_path;
+    let changed = w_old.mode != w_new.mode
+        || w_old.static_path != w_new.static_path
+        || w_old.animated_path != w_new.animated_path;
     if changed {
         match w_new.mode {
             WallpaperMode::Static if !w_new.static_path.is_empty() => {
@@ -152,7 +164,8 @@ pub fn sync_windows_side(app: &AppHandle, old: &Settings, new: &Settings) -> Res
                 restore_wallpaper(app);
             }
         }
-    } else if w_new.mode == WallpaperMode::Animated && w_old.animated_muted != w_new.animated_muted {
+    } else if w_new.mode == WallpaperMode::Animated && w_old.animated_muted != w_new.animated_muted
+    {
         let _ = app.emit_to("wallpaper", "wallpaper-muted", w_new.animated_muted);
     }
 
@@ -193,7 +206,10 @@ fn remember_wallpaper(app: &AppHandle) {
     let state = app.state::<AppState>();
     let mut j = state.journal.lock();
     if j.wallpaper.is_none() {
-        if let Some(w) = win::desktop::wallpapers().ok().and_then(|v| v.into_iter().next()) {
+        if let Some(w) = win::desktop::wallpapers()
+            .ok()
+            .and_then(|v| v.into_iter().next())
+        {
             j.wallpaper = Some(w.path);
             drop(j);
             state.save_journal();
@@ -229,7 +245,11 @@ pub fn start_animated(app: &AppHandle, path: &str, muted: bool) -> Result<(), St
     let h = overlay::hwnd(&w).ok_or("No window handle")?;
     win::desktop::attach_behind_icons(h, rect)?;
     let _ = w.show();
-    let _ = app.emit_to("wallpaper", "wallpaper-src", serde_json::json!({"path": path, "muted": muted}));
+    let _ = app.emit_to(
+        "wallpaper",
+        "wallpaper-src",
+        serde_json::json!({"path": path, "muted": muted}),
+    );
     Ok(())
 }
 
@@ -263,13 +283,21 @@ pub fn hotkey_table(s: &Settings) -> Vec<(String, Hotkey, &'static str)> {
         v.push((s.spotlight.hotkey.clone(), Hotkey::Spotlight, "Spotlight"));
     }
     if s.control_center.enabled {
-        v.push((s.control_center.hotkey.clone(), Hotkey::Control, "Control Center"));
+        v.push((
+            s.control_center.hotkey.clone(),
+            Hotkey::Control,
+            "Control Center",
+        ));
     }
     if s.launchpad.enabled {
         v.push((s.launchpad.hotkey.clone(), Hotkey::Launchpad, "Launchpad"));
     }
     if s.notifications.enabled {
-        v.push((s.notifications.hotkey.clone(), Hotkey::Notifications, "Notification Center"));
+        v.push((
+            s.notifications.hotkey.clone(),
+            Hotkey::Notifications,
+            "Notification Center",
+        ));
     }
     if s.stage.enabled {
         v.push((s.stage.hotkey.clone(), Hotkey::Stage, "Stage Manager"));
@@ -300,6 +328,9 @@ pub fn register_hotkeys(app: &AppHandle) -> Result<(), String> {
     let s = app.state::<AppState>().settings.read().clone();
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
+    if crate::sandbox() {
+        return Ok(());
+    }
     let mut errors = Vec::new();
     for (keys, _, name) in hotkey_table(&s) {
         if let Err(e) = gs.register(keys.as_str()) {
@@ -309,8 +340,10 @@ pub fn register_hotkeys(app: &AppHandle) -> Result<(), String> {
     if errors.is_empty() {
         Ok(())
     } else {
-        let msg = errors.join("
-");
+        let msg = errors.join(
+            "
+",
+        );
         log::warn!("{msg}");
         Err(msg)
     }
@@ -322,11 +355,13 @@ pub fn register_hotkeys(app: &AppHandle) -> Result<(), String> {
 pub fn restore_on_exit(app: &AppHandle) {
     let state = app.state::<AppState>();
     crate::overlay::release_menubar();
-    if let Some(orig) = state.journal.lock().taskbar_autohide.take() {
-        win::taskbar::set_autohide(orig);
+    if !crate::sandbox() {
+        if let Some(orig) = state.journal.lock().taskbar_autohide.take() {
+            win::taskbar::set_autohide(orig);
+        }
+        win::taskbar::set_bar_hidden(false);
+        state.save_journal();
     }
-    win::taskbar::set_bar_hidden(false);
-    state.save_journal();
     stop_animated(app);
     let plate = state.dock_plate.lock().take();
     if let Some(p) = plate {

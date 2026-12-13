@@ -152,12 +152,46 @@ const THEME_KEYS: &[(&str, &[&str])] = &[
     (
         "appearance",
         &[
-            "theme", "accent", "useSystemAccent", "glassOpacity", "blur", "cornerRadius", "dynamicLighting",
-            "refraction", "animationSpeed", "material", "tint", "tintStrength", "shadow", "border",
+            "theme",
+            "accent",
+            "useSystemAccent",
+            "glassOpacity",
+            "blur",
+            "cornerRadius",
+            "dynamicLighting",
+            "refraction",
+            "animationSpeed",
+            "material",
+            "tint",
+            "tintStrength",
+            "shadow",
+            "border",
         ],
     ),
-    ("dock", &["theme", "opacity", "iconSize", "magnification", "magnifyScale", "magnifyRange", "launchAnimation", "labels"]),
-    ("island", &["style", "color", "opacity", "animation", "width", "expandedWidth"]),
+    (
+        "dock",
+        &[
+            "theme",
+            "opacity",
+            "iconSize",
+            "magnification",
+            "magnifyScale",
+            "magnifyRange",
+            "launchAnimation",
+            "labels",
+        ],
+    ),
+    (
+        "island",
+        &[
+            "style",
+            "color",
+            "opacity",
+            "animation",
+            "width",
+            "expandedWidth",
+        ],
+    ),
     ("menubar", &["opacity", "height"]),
     ("widgets", &["opacity"]),
 ];
@@ -179,10 +213,14 @@ pub struct ThemeFile {
 /// Applies the allowed values of a theme file. Returns how many values were
 /// taken; anything outside the allowed list is ignored.
 pub fn apply_theme_file(settings: &mut Settings, file: &ThemeFile) -> usize {
-    let Ok(mut cur) = serde_json::to_value(&*settings) else { return 0 };
+    let Ok(mut cur) = serde_json::to_value(&*settings) else {
+        return 0;
+    };
     let mut n = 0;
     for (section, keys) in THEME_KEYS {
-        let (Some(src), Some(dst)) = (file.values.get(section), cur.get_mut(*section)) else { continue };
+        let (Some(src), Some(dst)) = (file.values.get(section), cur.get_mut(*section)) else {
+            continue;
+        };
         for k in *keys {
             if let Some(v) = src.get(*k) {
                 dst[*k] = v.clone();
@@ -214,7 +252,11 @@ pub fn export_theme(settings: &Settings, name: &str) -> ThemeFile {
         }
         values.insert((*section).to_string(), serde_json::Value::Object(m));
     }
-    let tint = if settings.appearance.tint.is_empty() { "#1d1d1f".to_string() } else { settings.appearance.tint.clone() };
+    let tint = if settings.appearance.tint.is_empty() {
+        "#1d1d1f".to_string()
+    } else {
+        settings.appearance.tint.clone()
+    };
     ThemeFile {
         name: name.to_string(),
         description: String::new(),
@@ -236,7 +278,12 @@ mod tests {
             assert!(apply_theme(&mut s, t.id), "{}", t.id);
             assert_eq!(s.dock.items.len(), 2);
             assert_eq!(s.appearance.theme_preset, t.id);
-            assert_eq!(s.sanitize(), 0, "theme {} produced out-of-range values", t.id);
+            assert_eq!(
+                s.sanitize(),
+                0,
+                "theme {} produced out-of-range values",
+                t.id
+            );
         }
         assert!(!apply_theme(&mut Settings::default(), "nope"));
     }

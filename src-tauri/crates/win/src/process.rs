@@ -1,7 +1,9 @@
 //! Small process helpers.
 
 use windows::Win32::Foundation::CloseHandle;
-use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE};
+use windows::Win32::System::Threading::{
+    OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE,
+};
 
 /// Blocks until the process `pid` exits. Returns immediately if it cannot
 /// be opened (already gone).

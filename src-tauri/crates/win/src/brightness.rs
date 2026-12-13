@@ -12,7 +12,6 @@
 use crate::{Ctx, Res};
 use serde::Serialize;
 use windows::core::BSTR;
-use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::Devices::Display::{
     DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR,
     GetPhysicalMonitorsFromHMONITOR, SetMonitorBrightness, PHYSICAL_MONITOR,
@@ -20,6 +19,7 @@ use windows::Win32::Devices::Display::{
 use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::System::Wmi::*;
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq)]
@@ -38,7 +38,12 @@ pub struct BrightnessState {
 }
 
 fn monitors() -> Vec<HMONITOR> {
-    unsafe extern "system" fn cb(m: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> windows::core::BOOL {
+    unsafe extern "system" fn cb(
+        m: HMONITOR,
+        _: HDC,
+        _: *mut RECT,
+        data: LPARAM,
+    ) -> windows::core::BOOL {
         let v = &mut *(data.0 as *mut Vec<HMONITOR>);
         v.push(m);
         true.into()
@@ -80,7 +85,8 @@ fn with_physical<T>(f: impl Fn(&PHYSICAL_MONITOR) -> Option<T>) -> Option<T> {
 fn ddc_get() -> Option<f32> {
     with_physical(|pm| unsafe {
         let (mut min, mut cur, mut max) = (0u32, 0u32, 0u32);
-        if GetMonitorBrightness(pm.hPhysicalMonitor, &mut min, &mut cur, &mut max) != 0 && max > min {
+        if GetMonitorBrightness(pm.hPhysicalMonitor, &mut min, &mut cur, &mut max) != 0 && max > min
+        {
             Some((cur - min) as f32 / (max - min) as f32)
         } else {
             None
@@ -103,7 +109,9 @@ fn ddc_set(level: f32) -> bool {
             }
             for pm in &arr {
                 let (mut min, mut cur, mut max) = (0u32, 0u32, 0u32);
-                if GetMonitorBrightness(pm.hPhysicalMonitor, &mut min, &mut cur, &mut max) != 0 && max > min {
+                if GetMonitorBrightness(pm.hPhysicalMonitor, &mut min, &mut cur, &mut max) != 0
+                    && max > min
+                {
                     let v = min + ((max - min) as f32 * level).round() as u32;
                     if SetMonitorBrightness(pm.hPhysicalMonitor, v) != 0 {
                         any = true;
@@ -118,9 +126,18 @@ fn ddc_set(level: f32) -> bool {
 
 fn wmi() -> Res<IWbemServices> {
     unsafe {
-        let loc: IWbemLocator = CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER).ctx("wmi locator")?;
-        loc.ConnectServer(&BSTR::from("ROOT\\WMI"), &BSTR::new(), &BSTR::new(), &BSTR::new(), 0, &BSTR::new(), None)
-            .ctx("wmi connect")
+        let loc: IWbemLocator =
+            CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER).ctx("wmi locator")?;
+        loc.ConnectServer(
+            &BSTR::from("ROOT\\WMI"),
+            &BSTR::new(),
+            &BSTR::new(),
+            &BSTR::new(),
+            0,
+            &BSTR::new(),
+            None,
+        )
+        .ctx("wmi connect")
     }
 }
 
@@ -137,7 +154,10 @@ fn wmi_first(svc: &IWbemServices, query: &str) -> Res<IWbemClassObject> {
         let mut objs = [None];
         let mut n = 0u32;
         let _ = en.Next(WBEM_INFINITE, &mut objs, &mut n);
-        objs[0].take().filter(|_| n > 0).ok_or_else(|| "no instance".into())
+        objs[0]
+            .take()
+            .filter(|_| n > 0)
+            .ok_or_else(|| "no instance".into())
     }
 }
 
@@ -146,7 +166,14 @@ fn wmi_get() -> Option<f32> {
     let obj = wmi_first(&svc, "SELECT CurrentBrightness FROM WmiMonitorBrightness").ok()?;
     let mut v = VARIANT::default();
     unsafe {
-        obj.Get(windows::core::w!("CurrentBrightness"), 0, &mut v, None, None).ok()?;
+        obj.Get(
+            windows::core::w!("CurrentBrightness"),
+            0,
+            &mut v,
+            None,
+            None,
+        )
+        .ok()?;
     }
     let n = i32::try_from(&v).ok()?;
     Some(n as f32 / 100.0)
@@ -157,23 +184,50 @@ fn wmi_set(level: f32) -> Res<()> {
     let inst = wmi_first(&svc, "SELECT * FROM WmiMonitorBrightnessMethods")?;
     unsafe {
         let mut path = VARIANT::default();
-        inst.Get(windows::core::w!("__PATH"), 0, &mut path, None, None).ctx("path")?;
+        inst.Get(windows::core::w!("__PATH"), 0, &mut path, None, None)
+            .ctx("path")?;
         let path = BSTR::try_from(&path).ctx("path")?;
         let mut class = None;
-        svc.GetObject(&BSTR::from("WmiMonitorBrightnessMethods"), WBEM_GENERIC_FLAG_TYPE(0), None, Some(&mut class), None)
-            .ctx("class")?;
+        svc.GetObject(
+            &BSTR::from("WmiMonitorBrightnessMethods"),
+            WBEM_GENERIC_FLAG_TYPE(0),
+            None,
+            Some(&mut class),
+            None,
+        )
+        .ctx("class")?;
         let class = class.ok_or("class")?;
         let mut in_sig = None;
         class
-            .GetMethod(windows::core::w!("WmiSetBrightness"), 0, &mut in_sig, std::ptr::null_mut())
+            .GetMethod(
+                windows::core::w!("WmiSetBrightness"),
+                0,
+                &mut in_sig,
+                std::ptr::null_mut(),
+            )
             .ctx("method")?;
         let params = in_sig.ok_or("method")?.SpawnInstance(0).ctx("params")?;
-        params.Put(windows::core::w!("Timeout"), 0, &VARIANT::from(1i32), 0).ctx("timeout")?;
         params
-            .Put(windows::core::w!("Brightness"), 0, &VARIANT::from((level * 100.0).round() as i32), 0)
+            .Put(windows::core::w!("Timeout"), 0, &VARIANT::from(1i32), 0)
+            .ctx("timeout")?;
+        params
+            .Put(
+                windows::core::w!("Brightness"),
+                0,
+                &VARIANT::from((level * 100.0).round() as i32),
+                0,
+            )
             .ctx("brightness")?;
-        svc.ExecMethod(&path, &BSTR::from("WmiSetBrightness"), WBEM_GENERIC_FLAG_TYPE(0), None, &params, None, None)
-            .ctx("set brightness")?;
+        svc.ExecMethod(
+            &path,
+            &BSTR::from("WmiSetBrightness"),
+            WBEM_GENERIC_FLAG_TYPE(0),
+            None,
+            &params,
+            None,
+            None,
+        )
+        .ctx("set brightness")?;
     }
     Ok(())
 }

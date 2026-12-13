@@ -36,11 +36,19 @@ fn kind_name(k: RadioKind) -> Option<&'static str> {
 }
 
 pub fn list() -> Res<Vec<RadioInfo>> {
-    let access = Radio::RequestAccessAsync().ctx("radio access")?.join().ctx("radio access")?;
-    let radios = Radio::GetRadiosAsync().ctx("radios")?.join().ctx("radios")?;
+    let access = Radio::RequestAccessAsync()
+        .ctx("radio access")?
+        .join()
+        .ctx("radio access")?;
+    let radios = Radio::GetRadiosAsync()
+        .ctx("radios")?
+        .join()
+        .ctx("radios")?;
     let mut out = Vec::new();
     for r in radios {
-        let Some(kind) = r.Kind().ok().and_then(kind_name) else { continue };
+        let Some(kind) = r.Kind().ok().and_then(kind_name) else {
+            continue;
+        };
         let state = r.State().unwrap_or(RadioState::Unknown);
         out.push(RadioInfo {
             kind: kind.into(),
@@ -53,7 +61,10 @@ pub fn list() -> Res<Vec<RadioInfo>> {
 }
 
 pub fn set(kind: &str, on: bool) -> Res<()> {
-    let radios = Radio::GetRadiosAsync().ctx("radios")?.join().ctx("radios")?;
+    let radios = Radio::GetRadiosAsync()
+        .ctx("radios")?
+        .join()
+        .ctx("radios")?;
     let mut found = false;
     for r in radios {
         if r.Kind().ok().and_then(kind_name) != Some(kind) {
@@ -66,7 +77,9 @@ pub fn set(kind: &str, on: bool) -> Res<()> {
             .join()
             .ctx("set radio")?;
         if st != RadioAccessStatus::Allowed {
-            return Err("Windows denied access to the radio (check Settings > Privacy > Radios)".into());
+            return Err(
+                "Windows denied access to the radio (check Settings > Privacy > Radios)".into(),
+            );
         }
     }
     if found {
@@ -96,7 +109,8 @@ pub fn wifi() -> Option<WifiInfo> {
         let mut result = None;
         if WlanEnumInterfaces(h, None, &mut list) == 0 && !list.is_null() {
             let l = &*list;
-            let items = std::slice::from_raw_parts(l.InterfaceInfo.as_ptr(), l.dwNumberOfItems as usize);
+            let items =
+                std::slice::from_raw_parts(l.InterfaceInfo.as_ptr(), l.dwNumberOfItems as usize);
             for it in items {
                 if it.isState != wlan_interface_state_connected {
                     continue;

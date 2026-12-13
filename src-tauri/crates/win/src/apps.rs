@@ -5,7 +5,9 @@
 use crate::{expand_env, hstr, Ctx, Res};
 use serde::Serialize;
 use windows::Win32::Storage::EnhancedStorage::PKEY_Link_TargetParsingPath;
-use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER, STGM_READ};
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER, STGM_READ,
+};
 use windows::Win32::UI::Shell::*;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -32,7 +34,9 @@ pub fn list() -> Res<Vec<AppEntry>> {
     unsafe {
         let folder: IShellItem =
             SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None).ctx("AppsFolder")?;
-        let en: IEnumShellItems = folder.BindToHandler(None, &BHID_EnumItems).ctx("enum apps")?;
+        let en: IEnumShellItems = folder
+            .BindToHandler(None, &BHID_EnumItems)
+            .ctx("enum apps")?;
         loop {
             let mut items = [None];
             let mut fetched = 0u32;
@@ -64,7 +68,7 @@ pub fn list() -> Res<Vec<AppEntry>> {
             });
         }
     }
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out.sort_by_key(|a| a.name.to_lowercase());
     out.dedup_by(|a, b| a.id == b.id);
     Ok(out)
 }
@@ -96,7 +100,10 @@ pub struct Identity {
 pub fn identity(target: &str, apps: &[AppEntry]) -> Identity {
     let t = expand_env(target);
     let lower = t.to_lowercase();
-    if let Some(id) = t.strip_prefix("shell:AppsFolder\\").or_else(|| t.strip_prefix("shell:appsfolder\\")) {
+    if let Some(id) = t
+        .strip_prefix("shell:AppsFolder\\")
+        .or_else(|| t.strip_prefix("shell:appsfolder\\"))
+    {
         let entry = apps.iter().find(|a| a.id.eq_ignore_ascii_case(id));
         return Identity {
             exe: entry.and_then(|e| e.exe.clone()),

@@ -24,23 +24,24 @@ pub fn parse_duration_secs(input: &str) -> Option<u64> {
     let mut num = String::new();
     let mut unit = String::new();
     let mut any = false;
-    let flush = |num: &mut String, unit: &mut String, total: &mut f64, any: &mut bool| -> Option<()> {
-        if num.is_empty() {
-            return if unit.is_empty() { Some(()) } else { None };
-        }
-        let n: f64 = num.parse().ok()?;
-        let mult = match unit.as_str() {
-            "h" | "hr" | "hrs" | "hour" | "hours" => 3600.0,
-            "m" | "min" | "mins" | "minute" | "minutes" | "" => 60.0,
-            "s" | "sec" | "secs" | "second" | "seconds" => 1.0,
-            _ => return None,
+    let flush =
+        |num: &mut String, unit: &mut String, total: &mut f64, any: &mut bool| -> Option<()> {
+            if num.is_empty() {
+                return if unit.is_empty() { Some(()) } else { None };
+            }
+            let n: f64 = num.parse().ok()?;
+            let mult = match unit.as_str() {
+                "h" | "hr" | "hrs" | "hour" | "hours" => 3600.0,
+                "m" | "min" | "mins" | "minute" | "minutes" | "" => 60.0,
+                "s" | "sec" | "secs" | "second" | "seconds" => 1.0,
+                _ => return None,
+            };
+            *total += n * mult;
+            *any = true;
+            num.clear();
+            unit.clear();
+            Some(())
         };
-        *total += n * mult;
-        *any = true;
-        num.clear();
-        unit.clear();
-        Some(())
-    };
     for c in s.chars() {
         if c.is_ascii_digit() || c == '.' {
             if !unit.is_empty() {
@@ -56,7 +57,7 @@ pub fn parse_duration_secs(input: &str) -> Option<u64> {
         }
     }
     flush(&mut num, &mut unit, &mut total, &mut any)?;
-    (any && total >= 1.0 && total <= 86_400.0 * 2.0).then(|| total.round() as u64)
+    (any && (1.0..=86_400.0 * 2.0).contains(&total)).then(|| total.round() as u64)
 }
 
 pub fn format_clock(secs: u64) -> String {

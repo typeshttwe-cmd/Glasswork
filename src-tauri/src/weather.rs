@@ -16,7 +16,10 @@ pub fn describe(code: i64, day: bool) -> (&'static str, &'static str) {
     match code {
         0 => ("Clear", if day { "sun" } else { "moon" }),
         1 => ("Mostly Clear", if day { "sun" } else { "moon" }),
-        2 => ("Partly Cloudy", if day { "cloud-sun" } else { "cloud-moon" }),
+        2 => (
+            "Partly Cloudy",
+            if day { "cloud-sun" } else { "cloud-moon" },
+        ),
         3 => ("Cloudy", "cloud"),
         45 | 48 => ("Fog", "fog"),
         51 | 53 | 55 | 56 | 57 => ("Drizzle", "drizzle"),
@@ -42,14 +45,19 @@ pub fn current(s: &Settings, force: bool) -> Result<Value, String> {
         }
     }
     win::com_init_mta();
-    let unit = if s.weather.fahrenheit { "&temperature_unit=fahrenheit&wind_speed_unit=mph" } else { "" };
+    let unit = if s.weather.fahrenheit {
+        "&temperature_unit=fahrenheit&wind_speed_unit=mph"
+    } else {
+        ""
+    };
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}\
          &current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,relative_humidity_2m\
          &hourly=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,weather_code\
          &forecast_days=6&forecast_hours=12&timezone=auto{unit}"
     );
-    let raw: Value = serde_json::from_str(&win::http::get_string(&url)?).map_err(|e| e.to_string())?;
+    let raw: Value =
+        serde_json::from_str(&win::http::get_string(&url)?).map_err(|e| e.to_string())?;
     let cur = &raw["current"];
     let day = cur["is_day"].as_i64().unwrap_or(1) == 1;
     let (desc, icon) = describe(cur["weather_code"].as_i64().unwrap_or(0), day);
@@ -105,7 +113,8 @@ pub fn geocode(name: &str) -> Result<Value, String> {
         "https://geocoding-api.open-meteo.com/v1/search?name={}&count=6&language=en&format=json",
         url_encode(name.trim())
     );
-    let raw: Value = serde_json::from_str(&win::http::get_string(&url)?).map_err(|e| e.to_string())?;
+    let raw: Value =
+        serde_json::from_str(&win::http::get_string(&url)?).map_err(|e| e.to_string())?;
     let list: Vec<Value> = raw["results"]
         .as_array()
         .cloned()

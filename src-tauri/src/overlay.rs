@@ -4,15 +4,18 @@
 //! loop that makes transparent parts of overlays click-through.
 
 use crate::state::{AppState, Rect};
-pub use crate::winmgr::{hwnd, set_visible, GEOM, OVERLAYS};
 use crate::winmgr::place;
+pub use crate::winmgr::{hwnd, set_visible, GEOM, OVERLAYS};
 use glasswork_core::settings::{BlurLevel, DockPosition, ThemeMode};
 use glasswork_core::Settings;
 use glasswork_win::glass::{self, Backdrop};
 use parking_lot::Mutex;
 use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
-use tauri::{AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder,
+};
 
 /// Island window size in CSS px (room for the largest expanded state).
 const ISLAND_W: f64 = 600.0;
@@ -124,13 +127,19 @@ pub fn monitor(app: &AppHandle, index: i32) -> Option<Monitor> {
             return Some(m.clone());
         }
     }
-    app.primary_monitor().ok().flatten().or_else(|| all.into_iter().next())
+    app.primary_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| all.into_iter().next())
 }
 
 /// The monitor under the cursor (for panels that open "where you are").
 pub fn cursor_monitor(app: &AppHandle) -> Option<Monitor> {
     let (x, y) = glass::cursor();
-    app.monitor_from_point(x as f64, y as f64).ok().flatten().or_else(|| monitor(app, -1))
+    app.monitor_from_point(x as f64, y as f64)
+        .ok()
+        .flatten()
+        .or_else(|| monitor(app, -1))
 }
 
 fn url_for(label: &str) -> WebviewUrl {
@@ -139,7 +148,56 @@ fn url_for(label: &str) -> WebviewUrl {
 
 /// Creates a window if it does not exist yet. Overlays are transparent,
 /// undecorated and hidden until placed.
+/// The event-loop thread, once the loop is running (set after setup).
+static LOOP_THREAD: std::sync::OnceLock<std::thread::ThreadId> = std::sync::OnceLock::new();
+
+/// Called at the end of setup: from now on, windows are never built on
+/// this thread.
+pub fn mark_event_loop_thread() {
+    let _ = LOOP_THREAD.set(std::thread::current().id());
+}
+
+fn on_event_loop() -> bool {
+    LOOP_THREAD.get() == Some(&std::thread::current().id())
+}
+
+/// Returns the window, creating it if needed.
+///
+/// Building a webview window waits for the event loop, so doing it on the
+/// event-loop thread (synchronous commands, shortcut and tray handlers)
+/// deadlocks the whole app. There, the window is built on a worker thread
+/// and the request is finished once it exists: overlays are laid out,
+/// panels are shown. The caller gets None and does nothing more.
 pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
+    if let Some(w) = app.get_webview_window(label) {
+        return Some(w);
+    }
+    if on_event_loop() {
+        let a = app.clone();
+        let l = label.to_string();
+        std::thread::spawn(move || {
+            if build(&a, &l).is_none() {
+                return;
+            }
+            match l.as_str() {
+                "launchpad" => show_launchpad(&a),
+                "notifications" => show_notifications(&a),
+                "stage" => show_stage(&a),
+                "spotlight" => show_spotlight(&a),
+                "control" => show_control(&a),
+                "dashboard" => show_dashboard(&a, None),
+                _ => {
+                    let a2 = a.clone();
+                    let _ = a.run_on_main_thread(move || layout(&a2));
+                }
+            }
+        });
+        return None;
+    }
+    build(app, label)
+}
+
+fn build(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
     if let Some(w) = app.get_webview_window(label) {
         return Some(w);
     }
@@ -167,14 +225,34 @@ pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
         .additional_browser_args(&browser_args(s.performance.gpu_acceleration))
         .inner_size(400.0, 300.0);
     b = match label {
-        "island" => b.always_on_top(true).skip_taskbar(true).focusable(false).disable_drag_drop_handler(),
+        "island" => b
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focusable(false)
+            .disable_drag_drop_handler(),
         "dock" => b.always_on_top(true).skip_taskbar(true).focusable(false),
         "widgets" => b.always_on_bottom(true).skip_taskbar(true),
-        "spotlight" => b.always_on_top(true).skip_taskbar(true).disable_drag_drop_handler(),
-        "control" | "notifications" => b.always_on_top(true).skip_taskbar(true).disable_drag_drop_handler(),
-        "launchpad" | "stage" => b.always_on_top(true).skip_taskbar(true).disable_drag_drop_handler(),
-        "menubar" => b.always_on_top(true).skip_taskbar(true).focusable(false).disable_drag_drop_handler(),
-        "wallpaper" => b.skip_taskbar(true).focusable(false).disable_drag_drop_handler(),
+        "spotlight" => b
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .disable_drag_drop_handler(),
+        "control" | "notifications" => b
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .disable_drag_drop_handler(),
+        "launchpad" | "stage" => b
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .disable_drag_drop_handler(),
+        "menubar" => b
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focusable(false)
+            .disable_drag_drop_handler(),
+        "wallpaper" => b
+            .skip_taskbar(true)
+            .focusable(false)
+            .disable_drag_drop_handler(),
         "dashboard" => b
             .resizable(true)
             .inner_size(1140.0, 760.0)
@@ -194,7 +272,9 @@ pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
         match label {
             // Overlays: click-through until the pointer is over a region
             // their page reported; owned by the window manager from here on.
-            "island" | "dock" | "widgets" | "menubar" | "wallpaper" => crate::winmgr::adopt(&w, label),
+            "island" | "dock" | "widgets" | "menubar" | "wallpaper" => {
+                crate::winmgr::adopt(&w, label)
+            }
             "spotlight" | "control" | "notifications" | "launchpad" | "stage" => {
                 glass::set_tool_window(h);
                 apply_panel_glass(&w, &s);
@@ -213,7 +293,11 @@ pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
 
 /// Thickness of the dock window across its edge, in CSS px.
 fn dock_thickness(s: &Settings) -> f64 {
-    let mag = if s.dock.magnification { s.dock.magnify_scale } else { 1.0 };
+    let mag = if s.dock.magnification {
+        s.dock.magnify_scale
+    } else {
+        1.0
+    };
     // Headroom for magnified icons, labels and the context menu above.
     (s.dock.icon_size * mag + s.dock.margin + 64.0 + 300.0).ceil()
 }
@@ -223,7 +307,11 @@ pub fn layout(app: &AppHandle) {
     let s = app.state::<AppState>().settings.read().clone();
     // Never pop up over a fullscreen app or game: overlays on that monitor
     // start hidden, and the fullscreen guard shows them when it ends.
-    let fs = if s.performance.hide_on_fullscreen { glasswork_win::fullscreen::fullscreen_monitor() } else { None };
+    let fs = if s.performance.hide_on_fullscreen {
+        glasswork_win::fullscreen::fullscreen_monitor()
+    } else {
+        None
+    };
     let covered = |m: &Monitor| {
         fs.map(|r| {
             let x = m.position().x + m.size().width as i32 / 2;
@@ -237,7 +325,11 @@ pub fn layout(app: &AppHandle) {
 
     // Menu bar: across the top of the island's monitor (or its own).
     if s.menubar.enabled {
-        let mon = if s.menubar.monitor >= 0 { s.menubar.monitor } else { s.island.monitor };
+        let mon = if s.menubar.monitor >= 0 {
+            s.menubar.monitor
+        } else {
+            s.island.monitor
+        };
         if let (Some(w), Some(m)) = (ensure(app, "menubar"), monitor(app, mon)) {
             let sc = m.scale_factor();
             let (mx, my) = (m.position().x, m.position().y);
@@ -245,14 +337,26 @@ pub fn layout(app: &AppHandle) {
             let h = (s.menubar.height * sc).round() as i32;
             let mut rect = (mx, my, mx + mw, my + h);
             if let Some(hw) = hwnd(&w) {
-                if s.menubar.reserve_space {
-                    rect = glasswork_win::appbar::reserve_top(hw, (mx, my, mx + mw, my + m.size().height as i32), h);
+                if s.menubar.reserve_space && !crate::sandbox() {
+                    rect = glasswork_win::appbar::reserve_top(
+                        hw,
+                        (mx, my, mx + mw, my + m.size().height as i32),
+                        h,
+                    );
                     MENUBAR_APPBAR.store(hw, Ordering::Relaxed);
                 } else {
                     release_menubar();
                 }
             }
-            place(&w, "menubar", rect.0, rect.1, rect.2 - rect.0, (rect.3 - rect.1).max(h), sc);
+            place(
+                &w,
+                "menubar",
+                rect.0,
+                rect.1,
+                rect.2 - rect.0,
+                (rect.3 - rect.1).max(h),
+                sc,
+            );
             if covered(&m) {
                 defer("menubar");
             } else {
@@ -376,13 +480,17 @@ pub fn hide_plate(app: &AppHandle) {
 pub fn place_dock_plate(app: &AppHandle, r: Option<Rect>, radius: f64) {
     *LAST_PLATE.lock() = r.map(|r| (r, radius));
     let state = app.state::<AppState>();
-    let Some(plate) = *state.dock_plate.lock() else { return };
+    let Some(plate) = *state.dock_plate.lock() else {
+        return;
+    };
     let g = GEOM.lock().get("dock").copied();
     let (Some(g), Some(r)) = (g, r) else {
         glass::place_plate(plate, 0, 0, 0, 0, 0, 0, false);
         return;
     };
-    let Some(dock) = app.get_webview_window("dock").and_then(|w| hwnd(&w)) else { return };
+    let Some(dock) = app.get_webview_window("dock").and_then(|w| hwnd(&w)) else {
+        return;
+    };
     if !g.visible || r.w < 2.0 || r.h < 2.0 {
         glass::place_plate(plate, 0, 0, 0, 0, 0, 0, false);
         return;
@@ -392,14 +500,25 @@ pub fn place_dock_plate(app: &AppHandle, r: Option<Rect>, radius: f64) {
     let y = g.y + ((r.y + 1.0) * sc).round() as i32;
     let w = ((r.w - 2.0) * sc).round() as i32;
     let h = ((r.h - 2.0) * sc).round() as i32;
-    glass::place_plate(plate, dock, x, y, w, h, ((radius - 1.0) * sc).round() as i32, true);
+    glass::place_plate(
+        plate,
+        dock,
+        x,
+        y,
+        w,
+        h,
+        ((radius - 1.0) * sc).round() as i32,
+        true,
+    );
 }
 
 // ------------------------------------------------------------------ panels
 
 /// Shows Spotlight centered near the top of the monitor under the cursor.
 pub fn show_spotlight(app: &AppHandle) {
-    let Some(w) = ensure(app, "spotlight") else { return };
+    let Some(w) = ensure(app, "spotlight") else {
+        return;
+    };
     if w.is_visible().unwrap_or(false) {
         let _ = w.hide();
         return;
@@ -419,7 +538,9 @@ pub fn show_spotlight(app: &AppHandle) {
 /// Shows the Control Center in the top-right corner of the monitor under
 /// the cursor.
 pub fn show_control(app: &AppHandle) {
-    let Some(w) = ensure(app, "control") else { return };
+    let Some(w) = ensure(app, "control") else {
+        return;
+    };
     let state = app.state::<AppState>();
     if w.is_visible().unwrap_or(false) {
         let _ = w.hide();
@@ -451,12 +572,19 @@ fn present_panel(w: &WebviewWindow) {
     let _ = w.set_focus();
     if let Some(h) = hwnd(w) {
         glass::raise_topmost(h);
+        glass::set_tool_window(h);
+        // tao re-derives the extended style when it shows a window, which
+        // drops WS_EX_TOOLWINDOW (the panel would appear in Alt+Tab and the
+        // taskbar). Re-apply it after the show has run on the event loop.
+        let _ = w.run_on_main_thread(move || glass::set_tool_window(h));
     }
 }
 
 /// Launchpad: covers the monitor under the pointer. Toggles.
 pub fn show_launchpad(app: &AppHandle) {
-    let Some(w) = ensure(app, "launchpad") else { return };
+    let Some(w) = ensure(app, "launchpad") else {
+        return;
+    };
     let state = app.state::<AppState>();
     if w.is_visible().unwrap_or(false) {
         hide_launchpad(app);
@@ -464,7 +592,13 @@ pub fn show_launchpad(app: &AppHandle) {
     }
     if let Some(m) = cursor_monitor(app) {
         if let Some(h) = hwnd(&w) {
-            glass::move_window(h, m.position().x, m.position().y, m.size().width as i32, m.size().height as i32);
+            glass::move_window(
+                h,
+                m.position().x,
+                m.position().y,
+                m.size().width as i32,
+                m.size().height as i32,
+            );
         }
     }
     state.launchpad_open.store(true, Ordering::Relaxed);
@@ -473,7 +607,9 @@ pub fn show_launchpad(app: &AppHandle) {
 }
 
 pub fn hide_launchpad(app: &AppHandle) {
-    app.state::<AppState>().launchpad_open.store(false, Ordering::Relaxed);
+    app.state::<AppState>()
+        .launchpad_open
+        .store(false, Ordering::Relaxed);
     if let Some(w) = app.get_webview_window("launchpad") {
         let _ = w.hide();
     }
@@ -482,7 +618,9 @@ pub fn hide_launchpad(app: &AppHandle) {
 /// Notification Center: a tall panel on the right edge of the work area
 /// (below the menu bar). Toggles.
 pub fn show_notifications(app: &AppHandle) {
-    let Some(w) = ensure(app, "notifications") else { return };
+    let Some(w) = ensure(app, "notifications") else {
+        return;
+    };
     if w.is_visible().unwrap_or(false) {
         let _ = w.hide();
         return;
@@ -508,14 +646,22 @@ pub fn show_notifications(app: &AppHandle) {
 
 /// Stage Manager overview: covers the monitor under the pointer. Toggles.
 pub fn show_stage(app: &AppHandle) {
-    let Some(w) = ensure(app, "stage") else { return };
+    let Some(w) = ensure(app, "stage") else {
+        return;
+    };
     if w.is_visible().unwrap_or(false) {
         let _ = w.hide();
         return;
     }
     if let Some(m) = cursor_monitor(app) {
         if let Some(h) = hwnd(&w) {
-            glass::move_window(h, m.position().x, m.position().y, m.size().width as i32, m.size().height as i32);
+            glass::move_window(
+                h,
+                m.position().x,
+                m.position().y,
+                m.size().width as i32,
+                m.size().height as i32,
+            );
         }
     }
     let _ = app.emit_to("stage", "stage-open", ());
@@ -523,7 +669,9 @@ pub fn show_stage(app: &AppHandle) {
 }
 
 pub fn show_dashboard(app: &AppHandle, section: Option<&str>) {
-    let Some(w) = ensure(app, "dashboard") else { return };
+    let Some(w) = ensure(app, "dashboard") else {
+        return;
+    };
     if let Some(sec) = section {
         let _ = app.emit_to("dashboard", "navigate", sec);
     }
@@ -558,8 +706,12 @@ pub fn restyle(app: &AppHandle) {
 /// Puts the Dock's plate back if the Dock is on screen and its plate is not
 /// (an update from the page can be lost while the Dock was hidden).
 pub fn repair_plate(app: &AppHandle) {
-    let Some(plate) = *app.state::<AppState>().dock_plate.lock() else { return };
-    let Some(dock) = app.get_webview_window("dock").and_then(|w| hwnd(&w)) else { return };
+    let Some(plate) = *app.state::<AppState>().dock_plate.lock() else {
+        return;
+    };
+    let Some(dock) = app.get_webview_window("dock").and_then(|w| hwnd(&w)) else {
+        return;
+    };
     if glass::is_shown(dock) && !glass::is_shown(plate) {
         let last = *LAST_PLATE.lock();
         if let Some((r, radius)) = last {

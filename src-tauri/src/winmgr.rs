@@ -89,7 +89,17 @@ pub fn place(w: &WebviewWindow, label: &str, x: i32, y: i32, width: i32, height:
     }
     let mut geom = GEOM.lock();
     let visible = geom.get(label).map(|g| g.visible).unwrap_or(false);
-    geom.insert(label.into(), Geom { x, y, w: width, h: height, scale, visible });
+    geom.insert(
+        label.into(),
+        Geom {
+            x,
+            y,
+            w: width,
+            h: height,
+            scale,
+            visible,
+        },
+    );
 }
 
 /// Shows or hides an overlay, at once and without activating it.
@@ -127,7 +137,11 @@ pub fn set_visible(app: &AppHandle, label: &str, visible: bool) {
 }
 
 fn static_label(label: &str) -> &'static str {
-    OVERLAYS.iter().copied().find(|l| *l == label).unwrap_or("widgets")
+    OVERLAYS
+        .iter()
+        .copied()
+        .find(|l| *l == label)
+        .unwrap_or("widgets")
 }
 
 pub fn is_visible(label: &str) -> bool {
@@ -152,7 +166,11 @@ static WALL_PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 /// several times a second from the service loop; cheap when nothing changed.
 pub fn reconcile(app: &AppHandle, s: &Settings) {
     let any_fs = win::fullscreen::fullscreen_monitor();
-    let fs = if s.performance.hide_on_fullscreen { any_fs } else { None };
+    let fs = if s.performance.hide_on_fullscreen {
+        any_fs
+    } else {
+        None
+    };
     // A maximized window hides the desktop (widgets, wallpaper) on its monitor.
     let maxed = win::fullscreen::foreground_maximized();
 
@@ -164,14 +182,21 @@ pub fn reconcile(app: &AppHandle, s: &Settings) {
         }
     }
 
-    let launchpad_open = app.state::<AppState>().launchpad_open.load(Ordering::Relaxed);
+    let launchpad_open = app
+        .state::<AppState>()
+        .launchpad_open
+        .load(Ordering::Relaxed);
     let mut changes: Vec<(&str, bool)> = Vec::new();
     for label in OVERLAYS {
         let g = GEOM.lock().get(label).copied();
         let Some(g) = g else { continue };
-        let Some(h) = hwnd_of(app, label) else { continue };
+        let Some(h) = hwnd_of(app, label) else {
+            continue;
+        };
         let (cx, cy) = (g.x + g.w / 2, g.y + g.h / 2);
-        let within = |r: windows::Win32::Foundation::RECT| cx >= r.left && cx < r.right && cy >= r.top && cy < r.bottom;
+        let within = |r: windows::Win32::Foundation::RECT| {
+            cx >= r.left && cx < r.right && cy >= r.top && cy < r.bottom
+        };
         let mut cover = fs.map(within).unwrap_or(false);
         if label == "widgets" {
             cover = cover || maxed.map(within).unwrap_or(false);
@@ -204,7 +229,9 @@ pub fn reconcile(app: &AppHandle, s: &Settings) {
     if due {
         let inside = INSIDE.lock().clone();
         for label in OVERLAYS {
-            let Some(h) = hwnd_of(app, label) else { continue };
+            let Some(h) = hwnd_of(app, label) else {
+                continue;
+            };
             if !is_visible(label) {
                 continue;
             }
@@ -226,7 +253,12 @@ pub fn reconcile(app: &AppHandle, s: &Settings) {
 
     // Explorer re-shows the taskbar now and then (Start, display changes);
     // hide it again while the Dock replaces it.
-    if s.dock.enabled && s.dock.hide_taskbar && win::taskbar::bar_shown() && !win::fullscreen::shell_ui_in_front() {
+    if !crate::sandbox()
+        && s.dock.enabled
+        && s.dock.hide_taskbar
+        && win::taskbar::bar_shown()
+        && !win::fullscreen::shell_ui_in_front()
+    {
         win::taskbar::set_bar_hidden(true);
     }
 }
@@ -251,7 +283,7 @@ pub fn spawn_hit_test(app: AppHandle) {
                 last_cursor = cur;
                 idle = if moved { 0 } else { idle.saturating_add(1) };
                 // Re-evaluate on movement, and every ~250 ms regardless (regions change).
-                if moved || idle % 15 == 0 {
+                if moved || idle.is_multiple_of(15) {
                     let buttons = glass::mouse_buttons_down();
                     let geoms = GEOM.lock().clone();
                     let regions = state.hit_regions.lock().clone();
@@ -263,7 +295,9 @@ pub fn spawn_hit_test(app: AppHandle) {
                             let lx = (cur.0 - g.x) as f64 / g.scale;
                             let ly = (cur.1 - g.y) as f64 / g.scale;
                             if let Some(rs) = regions.get(label) {
-                                hit = rs.iter().any(|r| lx >= r.x && lx < r.x + r.w && ly >= r.y && ly < r.y + r.h);
+                                hit = rs.iter().any(|r| {
+                                    lx >= r.x && lx < r.x + r.w && ly >= r.y && ly < r.y + r.h
+                                });
                             }
                         }
                         // Keep capture during a drag that started inside.
@@ -315,7 +349,9 @@ pub fn run_watchdog(pid: u32, data_dir: &std::path::Path) {
 
 /// Starts the watchdog for this process.
 pub fn spawn_watchdog() {
-    let Ok(exe) = std::env::current_exe() else { return };
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("--watchdog").arg(std::process::id().to_string());
     #[cfg(windows)]

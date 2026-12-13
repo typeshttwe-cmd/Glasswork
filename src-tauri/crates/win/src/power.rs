@@ -31,7 +31,11 @@ pub fn battery() -> BatteryState {
     let present = s.BatteryFlag != 128 && s.BatteryFlag != 255;
     BatteryState {
         present,
-        percent: if s.BatteryLifePercent == 255 { -1 } else { s.BatteryLifePercent as i32 },
+        percent: if s.BatteryLifePercent == 255 {
+            -1
+        } else {
+            s.BatteryLifePercent as i32
+        },
         charging: s.BatteryFlag & 8 != 0,
         plugged_in: s.ACLineStatus == 1,
         saver: s.SystemStatusFlag == 1,

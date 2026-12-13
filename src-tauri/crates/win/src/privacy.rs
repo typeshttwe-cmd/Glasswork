@@ -10,7 +10,8 @@
 use crate::reg;
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 
-const BASE: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
+const BASE: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
 
 fn in_use(capability: &str) -> Vec<String> {
     let root = format!(r"{BASE}\{capability}");
@@ -38,7 +39,14 @@ fn in_use(capability: &str) -> Vec<String> {
             }
         } else {
             // Packaged: "Microsoft.WindowsCamera_8wekyb3d8bbwe" -> "WindowsCamera"
-            let name = k.split('_').next().unwrap_or(&k).rsplit('.').next().unwrap_or(&k).to_string();
+            let name = k
+                .split('_')
+                .next()
+                .unwrap_or(&k)
+                .rsplit('.')
+                .next()
+                .unwrap_or(&k)
+                .to_string();
             check(&format!(r"{root}\{k}"), name);
         }
     }
@@ -54,5 +62,8 @@ pub struct Privacy {
 }
 
 pub fn read() -> Privacy {
-    Privacy { mic: in_use("microphone"), camera: in_use("webcam") }
+    Privacy {
+        mic: in_use("microphone"),
+        camera: in_use("webcam"),
+    }
 }

@@ -22,7 +22,10 @@ impl Log for FileLog {
         if !self.enabled(r.metadata()) {
             return;
         }
-        let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         let line = format!("{secs} {:<5} {}: {}\n", r.level(), r.target(), r.args());
         if cfg!(debug_assertions) {
             eprint!("{line}");
@@ -41,12 +44,26 @@ impl Log for FileLog {
 
 pub fn init(dir: &Path) {
     let path = dir.join("glasswork.log");
-    if std::fs::metadata(&path).map(|m| m.len() > 1_000_000).unwrap_or(false) {
+    if std::fs::metadata(&path)
+        .map(|m| m.len() > 1_000_000)
+        .unwrap_or(false)
+    {
         let _ = std::fs::rename(&path, dir.join("glasswork.old.log"));
     }
-    let file = OpenOptions::new().create(true).append(true).open(&path).ok();
-    let level = if cfg!(debug_assertions) { Level::Info } else { Level::Warn };
-    let logger = Box::leak(Box::new(FileLog { file: Mutex::new(file), level }));
+    let file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .ok();
+    let level = if cfg!(debug_assertions) {
+        Level::Info
+    } else {
+        Level::Warn
+    };
+    let logger = Box::leak(Box::new(FileLog {
+        file: Mutex::new(file),
+        level,
+    }));
     if log::set_logger(logger).is_ok() {
         log::set_max_level(level.to_level_filter());
     }

@@ -46,7 +46,13 @@ pub fn launch_at_login() -> bool {
 
 pub fn set_launch_at_login(on: bool, exe: &str) -> Res<()> {
     if on {
-        reg::set_string(reg::HKCU, RUN_KEY, RUN_VALUE, &format!("\"{exe}\" --autostart"), false)
+        reg::set_string(
+            reg::HKCU,
+            RUN_KEY,
+            RUN_VALUE,
+            &format!("\"{exe}\" --autostart"),
+            false,
+        )
     } else {
         reg::delete_value(reg::HKCU, RUN_KEY, RUN_VALUE)
     }

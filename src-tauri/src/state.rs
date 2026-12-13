@@ -55,7 +55,10 @@ impl Timer {
     pub fn state(&self) -> TimerState {
         let remaining = match (self.ends, self.paused_left) {
             (_, Some(left)) => left,
-            (Some(end), None) => end.saturating_duration_since(Instant::now()).as_secs_f64().ceil() as u64,
+            (Some(end), None) => end
+                .saturating_duration_since(Instant::now())
+                .as_secs_f64()
+                .ceil() as u64,
             _ => 0,
         };
         TimerState {

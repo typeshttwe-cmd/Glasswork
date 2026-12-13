@@ -38,7 +38,9 @@ fn process_path(pid: u32) -> Option<String> {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = [0u16; 1024];
         let mut len = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+        let ok =
+            QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len)
+                .is_ok();
         let _ = CloseHandle(h);
         ok.then(|| String::from_utf16_lossy(&buf[..len as usize]).to_lowercase())
     }
@@ -56,7 +58,8 @@ pub fn window_aumid(h: HWND) -> Option<String> {
 fn is_cloaked(h: HWND) -> bool {
     let mut cloaked = 0u32;
     unsafe {
-        DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut _ as _, 4).is_ok() && cloaked != 0
+        DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut _ as _, 4).is_ok()
+            && cloaked != 0
     }
 }
 
@@ -138,7 +141,12 @@ pub fn activate(h: isize, toggle: bool) {
             // Foreground lock: a synthetic Alt press makes us the last
             // input source, which Windows accepts.
             keybd_event(VK_MENU.0 as u8, 0, KEYEVENTF_EXTENDEDKEY, 0);
-            keybd_event(VK_MENU.0 as u8, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
+            keybd_event(
+                VK_MENU.0 as u8,
+                0,
+                KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP,
+                0,
+            );
             let _ = SetForegroundWindow(h);
         }
         let _ = BringWindowToTop(h);
@@ -154,7 +162,12 @@ pub fn minimize(h: isize) {
 /// Politely asks a window to close (same as clicking its X).
 pub fn close(h: isize) {
     unsafe {
-        let _ = PostMessageW(Some(hwnd(h)), WM_CLOSE, Default::default(), Default::default());
+        let _ = PostMessageW(
+            Some(hwnd(h)),
+            WM_CLOSE,
+            Default::default(),
+            Default::default(),
+        );
     }
 }
 
@@ -176,10 +189,20 @@ pub fn foreground_app() -> Option<isize> {
 
 /// Work area (left, top, right, bottom) of the monitor a window is on.
 pub fn work_area_of(h: isize) -> Option<(i32, i32, i32, i32)> {
-    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
     unsafe {
-        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-        if GetMonitorInfoW(MonitorFromWindow(hwnd(h), MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
+        let mut mi = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if GetMonitorInfoW(
+            MonitorFromWindow(hwnd(h), MONITOR_DEFAULTTONEAREST),
+            &mut mi,
+        )
+        .as_bool()
+        {
             let r = mi.rcWork;
             Some((r.left, r.top, r.right, r.bottom))
         } else {

@@ -127,7 +127,10 @@ pub fn encode_png(w: u32, h: u32, rgba: &[u8]) -> Res<Vec<u8>> {
 
 pub fn data_url(mime: &str, bytes: &[u8]) -> String {
     use base64::Engine;
-    format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
+    format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    )
 }
 
 #[cfg(test)]

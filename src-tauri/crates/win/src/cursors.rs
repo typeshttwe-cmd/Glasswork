@@ -14,20 +14,44 @@ const KEY: &str = "Control Panel\\Cursors";
 
 /// Registry role → file-name stems commonly used by cursor packs.
 pub const ROLES: &[(&str, &[&str])] = &[
-    ("Arrow", &["arrow", "normal", "pointer", "default", "normal select"]),
+    (
+        "Arrow",
+        &["arrow", "normal", "pointer", "default", "normal select"],
+    ),
     ("Help", &["help", "helpsel", "help select"]),
-    ("AppStarting", &["appstarting", "working", "work", "background"]),
+    (
+        "AppStarting",
+        &["appstarting", "working", "work", "background"],
+    ),
     ("Wait", &["wait", "busy"]),
-    ("Crosshair", &["crosshair", "cross", "precision", "precision select"]),
+    (
+        "Crosshair",
+        &["crosshair", "cross", "precision", "precision select"],
+    ),
     ("IBeam", &["ibeam", "text", "beam", "text select"]),
     ("NWPen", &["nwpen", "handwriting", "pen"]),
     ("No", &["no", "unavailable", "unavail"]),
-    ("SizeNS", &["sizens", "vert", "vertical", "ns", "vertical resize"]),
-    ("SizeWE", &["sizewe", "horz", "horizontal", "ew", "horizontal resize"]),
-    ("SizeNWSE", &["sizenwse", "dgn1", "diagonal1", "nwse", "diagonal resize 1"]),
-    ("SizeNESW", &["sizenesw", "dgn2", "diagonal2", "nesw", "diagonal resize 2"]),
+    (
+        "SizeNS",
+        &["sizens", "vert", "vertical", "ns", "vertical resize"],
+    ),
+    (
+        "SizeWE",
+        &["sizewe", "horz", "horizontal", "ew", "horizontal resize"],
+    ),
+    (
+        "SizeNWSE",
+        &["sizenwse", "dgn1", "diagonal1", "nwse", "diagonal resize 1"],
+    ),
+    (
+        "SizeNESW",
+        &["sizenesw", "dgn2", "diagonal2", "nesw", "diagonal resize 2"],
+    ),
     ("SizeAll", &["sizeall", "move"]),
-    ("UpArrow", &["uparrow", "alternate", "up", "alternate select"]),
+    (
+        "UpArrow",
+        &["uparrow", "alternate", "up", "alternate select"],
+    ),
     ("Hand", &["hand", "link", "link select"]),
     ("Pin", &["pin", "location"]),
     ("Person", &["person"]),
@@ -35,16 +59,27 @@ pub const ROLES: &[(&str, &[&str])] = &[
 
 fn reload() {
     unsafe {
-        let _ = SystemParametersInfoW(SPI_SETCURSORS, 0, None, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+        let _ = SystemParametersInfoW(
+            SPI_SETCURSORS,
+            0,
+            None,
+            SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
+        );
     }
 }
 
 pub fn current() -> BTreeMap<String, String> {
     let mut m = BTreeMap::new();
     for (role, _) in ROLES {
-        m.insert(role.to_string(), reg::get_string(reg::HKCU, KEY, role).unwrap_or_default());
+        m.insert(
+            role.to_string(),
+            reg::get_string(reg::HKCU, KEY, role).unwrap_or_default(),
+        );
     }
-    m.insert(String::new(), reg::get_string(reg::HKCU, KEY, "").unwrap_or_default());
+    m.insert(
+        String::new(),
+        reg::get_string(reg::HKCU, KEY, "").unwrap_or_default(),
+    );
     m
 }
 
@@ -60,7 +95,10 @@ pub fn match_folder(folder: &Path) -> BTreeMap<String, String> {
             if ext != "cur" && ext != "ani" {
                 return None;
             }
-            Some((p.file_stem()?.to_str()?.to_lowercase(), p.to_string_lossy().into_owned()))
+            Some((
+                p.file_stem()?.to_str()?.to_lowercase(),
+                p.to_string_lossy().into_owned(),
+            ))
         })
         .collect();
     files.sort();
@@ -70,7 +108,11 @@ pub fn match_folder(folder: &Path) -> BTreeMap<String, String> {
         let hit = files
             .iter()
             .find(|(s, _)| stems.iter().any(|x| s == x))
-            .or_else(|| files.iter().find(|(s, _)| stems.iter().any(|x| x.len() > 3 && s.contains(x))));
+            .or_else(|| {
+                files
+                    .iter()
+                    .find(|(s, _)| stems.iter().any(|x| x.len() > 3 && s.contains(x)))
+            });
         if let Some((_, p)) = hit {
             out.insert(role.to_string(), p.clone());
         }

@@ -82,7 +82,12 @@ impl Watcher {
                 }
             }
         }
-        let gone: Vec<String> = self.entries.keys().filter(|k| !present.contains_key(*k)).cloned().collect();
+        let gone: Vec<String> = self
+            .entries
+            .keys()
+            .filter(|k| !present.contains_key(*k))
+            .cloned()
+            .collect();
         for name in gone {
             let en = self.entries.remove(&name).unwrap();
             // A partial file that disappeared after receiving data: the

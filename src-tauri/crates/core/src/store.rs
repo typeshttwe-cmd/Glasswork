@@ -97,7 +97,8 @@ impl Store {
     fn parse(path: &Path) -> Result<Settings, String> {
         let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
         // Editors such as Notepad may add a UTF-8 byte order mark.
-        let mut s: Settings = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
+        let mut s: Settings =
+            serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
         s.sanitize();
         Ok(s)
     }
@@ -115,7 +116,9 @@ impl Store {
                     }
                 }
                 Err(_) => {
-                    let aside = self.dir.join(format!("settings.corrupt-{}.json", now_secs()));
+                    let aside = self
+                        .dir
+                        .join(format!("settings.corrupt-{}.json", now_secs()));
                     if fs::rename(&main, &aside).is_ok() {
                         recovered_from = Some(aside);
                     }
@@ -170,12 +173,13 @@ impl Store {
                 })
             })
             .collect();
-        out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        out.sort_by_key(|a| a.name.to_lowercase());
         out
     }
 
     pub fn save_preset(&self, name: &str, settings: &Settings) -> Result<(), String> {
-        let file = preset_file_name(name).ok_or("Use letters, numbers, spaces, - or _ (max 64).")?;
+        let file =
+            preset_file_name(name).ok_or("Use letters, numbers, spaces, - or _ (max 64).")?;
         let json = serde_json::to_vec_pretty(settings).map_err(|e| e.to_string())?;
         write_atomic(&self.dir.join("presets").join(file), &json).map_err(|e| e.to_string())
     }
@@ -192,8 +196,8 @@ impl Store {
 
     /// Parses an exported configuration. Accepts a full settings file.
     pub fn import(text: &str) -> Result<Settings, String> {
-        let mut s: Settings =
-            serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| format!("Not a Glasswork configuration: {e}"))?;
+        let mut s: Settings = serde_json::from_str(text.trim_start_matches('\u{feff}'))
+            .map_err(|e| format!("Not a Glasswork configuration: {e}"))?;
         s.sanitize();
         Ok(s)
     }

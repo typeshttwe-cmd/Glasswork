@@ -24,35 +24,60 @@ fn main() {
     println!("names: {:?}", metrics::names());
     match timed("media", media::Media::new) {
         Ok(mut m) => match m.snapshot() {
-            Some((info, art)) => println!("media: {info:?} art={}", art.flatten().map(|a| a.len()).unwrap_or(0)),
+            Some((info, art)) => println!(
+                "media: {info:?} art={}",
+                art.flatten().map(|a| a.len()).unwrap_or(0)
+            ),
             None => println!("media: nothing playing"),
         },
         Err(e) => println!("media error: {e}"),
     }
     println!("radios: {:?}", timed("radios", radios::list));
     println!("wifi: {:?}", timed("wifi", radios::wifi));
-    println!("dark apps: {} system: {} transparency: {}", theme::apps_dark(), theme::system_dark(), theme::transparency_enabled());
+    println!(
+        "dark apps: {} system: {} transparency: {}",
+        theme::apps_dark(),
+        theme::system_dark(),
+        theme::transparency_enabled()
+    );
     println!("accent: {:?}", theme::accent());
     println!("taskbar autohide: {}", taskbar::autohide());
     println!("recycle items: {}", recycle::item_count());
     println!("launch at login: {}", session::launch_at_login());
     println!("wallpapers: {:?}", timed("wallpapers", desktop::wallpapers));
     println!("workerw: {:?}", desktop::worker_w());
-    println!("fullscreen: {:?}", fullscreen::fullscreen_monitor().map(|r| (r.left, r.top, r.right, r.bottom)));
+    println!(
+        "fullscreen: {:?}",
+        fullscreen::fullscreen_monitor().map(|r| (r.left, r.top, r.right, r.bottom))
+    );
     let wins = timed("windows", winlist::list);
     for w in wins.iter().take(12) {
-        println!("  win {:?} | {} | {:?} | fg={}", w.title.chars().take(40).collect::<String>(), w.exe, w.aumid, w.foreground);
+        println!(
+            "  win {:?} | {} | {:?} | fg={}",
+            w.title.chars().take(40).collect::<String>(),
+            w.exe,
+            w.aumid,
+            w.foreground
+        );
     }
     com_init_sta();
     let apps = timed("apps", || apps::list().unwrap_or_default());
     println!("apps: {}", apps.len());
     for x in apps.iter().filter(|a| {
         let n = a.name.to_lowercase();
-        n.contains("edge") || n.contains("terminal") || n.contains("notepad") || n == "settings" || n.contains("file explorer")
+        n.contains("edge")
+            || n.contains("terminal")
+            || n.contains("notepad")
+            || n == "settings"
+            || n.contains("file explorer")
     }) {
         println!("  app {} | {} | {:?}", x.name, x.id, x.exe);
     }
-    for t in ["C:\\Windows\\explorer.exe", "shell:AppsFolder\\MSEdge", "shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"] {
+    for t in [
+        "C:\\Windows\\explorer.exe",
+        "shell:AppsFolder\\MSEdge",
+        "shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App",
+    ] {
         let r = timed("icon", || icons::icon_png(t, 256));
         println!("icon {t}: {:?}", r.map(|b| b.len()));
         println!("  identity: {:?}", apps::identity(t, &apps));

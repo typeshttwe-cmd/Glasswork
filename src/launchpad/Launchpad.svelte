@@ -31,6 +31,9 @@
   let folders = $state<LaunchFolder[]>([]);
   let hidden = $state<string[]>([]);
 
+  // Start lists documents and links next to apps; Launchpad shows apps.
+  const NOISE = /\b(uninstall|documentation|release notes|readme|read me|website|faqs?|help|license|manual)\b/i;
+  const isApp = (a: App) => !NOISE.test(a.name) && !/\.(url|html?|pdf|txt|chm)$/i.test(a.target);
   const byId = $derived(new Map(apps.map((a) => [a.id, a])));
 
   const CATEGORIES: [string, RegExp][] = [
@@ -273,7 +276,7 @@
     openFolder = null;
     menu = null;
     shown = false;
-    apps = await call<App[]>("apps_list");
+    apps = (await call<App[]>("apps_list")).filter(isApp);
     await tick();
     requestAnimationFrame(() => (shown = true));
     searchEl?.focus();

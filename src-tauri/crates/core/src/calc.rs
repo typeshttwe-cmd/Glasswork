@@ -288,7 +288,17 @@ mod tests {
 
     #[test]
     fn rejects_non_math() {
-        for s in ["", "42", "excel", "notepad++", "1+", "(1", "foo(2)", "1/0", "hello world"] {
+        for s in [
+            "",
+            "42",
+            "excel",
+            "notepad++",
+            "1+",
+            "(1",
+            "foo(2)",
+            "1/0",
+            "hello world",
+        ] {
             assert_eq!(evaluate(s), None, "{s}");
         }
     }

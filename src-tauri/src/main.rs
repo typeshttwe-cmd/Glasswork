@@ -1,4 +1,4 @@
-﻿// Release builds are GUI apps (no console window).
+// Release builds are GUI apps (no console window).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod apply;
@@ -9,13 +9,13 @@ mod extensions_rt;
 mod logger;
 mod notices;
 mod overlay;
-mod winmgr;
 mod protocol;
 mod services;
 mod spotlight;
 mod stage;
 mod state;
 mod weather;
+mod winmgr;
 
 use glasswork_core::store::{LoadSource, Store};
 use parking_lot::{Mutex, RwLock};
@@ -35,8 +35,12 @@ fn data_dirs() -> (PathBuf, PathBuf) {
         let d = PathBuf::from(d);
         return (d.clone(), d.join("cache"));
     }
-    let roaming = std::env::var("APPDATA").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("."));
-    let local = std::env::var("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|_| roaming.clone());
+    let roaming = std::env::var("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("."));
+    let local = std::env::var("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| roaming.clone());
     (roaming.join("Glasswork"), local.join("Glasswork"))
 }
 
@@ -54,12 +58,29 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let spot = MenuItem::with_id(app, "spotlight", "Spotlight", true, None::<&str>)?;
     let cc = MenuItem::with_id(app, "control", "Control Center", true, None::<&str>)?;
     let dock = MenuItem::with_id(app, "toggle-dock", "Show/Hide Dock", true, None::<&str>)?;
-    let island = MenuItem::with_id(app, "toggle-island", "Show/Hide Dynamic Island", true, None::<&str>)?;
-    let widgets = MenuItem::with_id(app, "toggle-widgets", "Show/Hide Widgets", true, None::<&str>)?;
+    let island = MenuItem::with_id(
+        app,
+        "toggle-island",
+        "Show/Hide Dynamic Island",
+        true,
+        None::<&str>,
+    )?;
+    let widgets = MenuItem::with_id(
+        app,
+        "toggle-widgets",
+        "Show/Hide Widgets",
+        true,
+        None::<&str>,
+    )?;
     let quit_i = MenuItem::with_id(app, "quit", "Quit Glasswork", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&open, &spot, &cc, &sep, &dock, &island, &widgets, &sep2, &quit_i])?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &open, &spot, &cc, &sep, &dock, &island, &widgets, &sep2, &quit_i,
+        ],
+    )?;
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().cloned().expect("icon"))
         .tooltip("Glasswork")
@@ -108,6 +129,16 @@ fn on_shortcut(app: &AppHandle, shortcut: &Shortcut) {
         }
         None => {}
     }
+}
+
+/// Sandbox mode (GLASSWORK_SANDBOX=1, for testing in an isolated profile):
+/// Glasswork changes nothing outside its own windows and data folder. No
+/// taskbar changes, autostart entry, wallpaper, cursors, reserved screen
+/// space or global shortcuts, and no crash watchdog.
+pub fn sandbox() -> bool {
+    static ON: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| std::env::var("GLASSWORK_SANDBOX").is_ok_and(|v| v == "1"));
+    *ON
 }
 
 fn main() {
@@ -308,7 +339,9 @@ fn main() {
             overlay::layout(&handle);
             winmgr::spawn_hit_test(handle.clone());
             // Puts the taskbar back if this process dies without cleaning up.
-            winmgr::spawn_watchdog();
+            if !sandbox() {
+                winmgr::spawn_watchdog();
+            }
             services::spawn(handle.clone());
             services::sync_clipboard_history(&handle);
 
@@ -361,6 +394,8 @@ fn main() {
                 *state.settings.write() = s2.clone();
                 let _ = state.store.save(&s2);
             }
+            // Setup runs on the event-loop thread before the loop starts.
+            overlay::mark_event_loop_thread();
             Ok(())
         })
         .on_window_event(|window, event| {

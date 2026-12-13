@@ -8,7 +8,11 @@ use windows::Web::Http::HttpClient;
 pub fn get_string(url: &str) -> Res<String> {
     let client = HttpClient::new().ctx("http client")?;
     let uri = Uri::CreateUri(&hstr(url)).ctx("url")?;
-    let resp = client.GetAsync(&uri).ctx("request")?.join().ctx("request")?;
+    let resp = client
+        .GetAsync(&uri)
+        .ctx("request")?
+        .join()
+        .ctx("request")?;
     let status = resp.StatusCode().ctx("status")?.0;
     if !(200..300).contains(&status) {
         return Err(format!("HTTP {status}"));

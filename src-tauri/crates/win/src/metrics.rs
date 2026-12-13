@@ -3,7 +3,7 @@
 //! counters, the same source Task Manager uses), network (GetIfTable2 over
 //! hardware interfaces) and the system drive.
 
-use crate::{from_wide, reg, wide, pcwstr};
+use crate::{from_wide, pcwstr, reg, wide};
 use serde::Serialize;
 use std::time::Instant;
 use windows::Win32::Foundation::FILETIME;
@@ -11,7 +11,9 @@ use windows::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, MIB
 use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::Win32::System::Performance::*;
-use windows::Win32::System::SystemInformation::{GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows::Win32::System::SystemInformation::{
+    GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
+};
 use windows::Win32::System::Threading::GetSystemTimes;
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -67,7 +69,11 @@ impl Pdh {
             }
             let _ = PdhAddEnglishCounterW(query, pcwstr(&c2), 0, &mut gpu_mem);
             PdhCollectQueryData(query);
-            Some(Self { query, gpu, gpu_mem })
+            Some(Self {
+                query,
+                gpu,
+                gpu_mem,
+            })
         }
     }
 
@@ -162,7 +168,11 @@ impl Sampler {
     }
 
     fn cpu(&mut self) -> f32 {
-        let (mut idle, mut kernel, mut user) = (FILETIME::default(), FILETIME::default(), FILETIME::default());
+        let (mut idle, mut kernel, mut user) = (
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+        );
         if unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)) }.is_err() {
             return 0.0;
         }
@@ -217,7 +227,15 @@ impl Sampler {
             None => (0.0, 0.0),
         };
         self.last_net = Some((down_total, up_total, now));
-        (out.0, out.1, if kind.is_empty() { "offline".into() } else { kind })
+        (
+            out.0,
+            out.1,
+            if kind.is_empty() {
+                "offline".into()
+            } else {
+                kind
+            },
+        )
     }
 
     fn disk(&mut self) -> (u64, u64) {
@@ -254,7 +272,11 @@ impl Sampler {
             self.pdh = None;
             self.pdh_tried = false;
         }
-        let (gpu, gpu_mem_used) = self.pdh.as_ref().map(|p| p.sample()).unwrap_or((None, None));
+        let (gpu, gpu_mem_used) = self
+            .pdh
+            .as_ref()
+            .map(|p| p.sample())
+            .unwrap_or((None, None));
         let (net_down, net_up, net_kind) = self.net();
         let (disk_used, disk_total) = self.disk();
         Metrics {
@@ -275,10 +297,14 @@ impl Sampler {
 
 pub fn names() -> SystemNames {
     use windows::Win32::Graphics::Gdi::{EnumDisplayDevicesW, DISPLAY_DEVICEW};
-    let cpu = reg::get_string(reg::HKLM, "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "ProcessorNameString")
-        .unwrap_or_default()
-        .trim()
-        .to_string();
+    let cpu = reg::get_string(
+        reg::HKLM,
+        "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+        "ProcessorNameString",
+    )
+    .unwrap_or_default()
+    .trim()
+    .to_string();
     let mut gpu = String::new();
     unsafe {
         let mut i = 0;
@@ -301,7 +327,9 @@ pub fn names() -> SystemNames {
     SystemNames {
         cpu,
         gpu,
-        cores: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
+        cores: std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1),
     }
 }
 
@@ -320,7 +348,9 @@ pub struct Drive {
 /// skipped because querying them can block).
 pub fn drives() -> Vec<Drive> {
     use windows::core::PCWSTR;
-    use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
+    use windows::Win32::Storage::FileSystem::{
+        GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
+    };
     const DRIVE_REMOVABLE: u32 = 2;
     const DRIVE_FIXED: u32 = 3;
     let mask = unsafe { GetLogicalDrives() };
@@ -336,12 +366,24 @@ pub fn drives() -> Vec<Drive> {
             continue;
         }
         let (mut free, mut total) = (0u64, 0u64);
-        if unsafe { GetDiskFreeSpaceExW(PCWSTR(w.as_ptr()), None, Some(&mut total), Some(&mut free)) }.is_err() {
+        if unsafe {
+            GetDiskFreeSpaceExW(PCWSTR(w.as_ptr()), None, Some(&mut total), Some(&mut free))
+        }
+        .is_err()
+        {
             continue;
         }
         let mut name = [0u16; 128];
-        let _ = unsafe { GetVolumeInformationW(PCWSTR(w.as_ptr()), Some(&mut name), None, None, None, None) };
-        out.push(Drive { root: root.clone(), label: from_wide(&name), total, free, removable: ty == DRIVE_REMOVABLE });
+        let _ = unsafe {
+            GetVolumeInformationW(PCWSTR(w.as_ptr()), Some(&mut name), None, None, None, None)
+        };
+        out.push(Drive {
+            root: root.clone(),
+            label: from_wide(&name),
+            total,
+            free,
+            removable: ty == DRIVE_REMOVABLE,
+        });
     }
     out
 }
@@ -350,7 +392,8 @@ pub fn drives() -> Vec<Drive> {
 pub fn os_version() -> (String, String, String) {
     let k = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
     let build = reg::get_string(reg::HKLM, k, "CurrentBuild").unwrap_or_default();
-    let mut product = reg::get_string(reg::HKLM, k, "ProductName").unwrap_or_else(|| "Windows".into());
+    let mut product =
+        reg::get_string(reg::HKLM, k, "ProductName").unwrap_or_else(|| "Windows".into());
     // ProductName still says "Windows 10" on Windows 11; the build tells.
     if build.parse::<u32>().unwrap_or(0) >= 22000 {
         product = product.replace("Windows 10", "Windows 11");

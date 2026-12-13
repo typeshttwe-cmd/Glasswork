@@ -20,7 +20,17 @@ fn open(root: HKEY, path: &str, write: bool) -> Res<Key> {
     let mut k = HKEY::default();
     unsafe {
         let r = if write {
-            RegCreateKeyExW(root, pcwstr(&p), None, None, REG_OPTION_NON_VOLATILE, KEY_READ | KEY_WRITE, None, &mut k, None)
+            RegCreateKeyExW(
+                root,
+                pcwstr(&p),
+                None,
+                None,
+                REG_OPTION_NON_VOLATILE,
+                KEY_READ | KEY_WRITE,
+                None,
+                &mut k,
+                None,
+            )
         } else {
             RegOpenKeyExW(root, pcwstr(&p), None, KEY_READ, &mut k)
         };
@@ -37,11 +47,21 @@ fn query(root: HKEY, path: &str, name: &str) -> Option<(REG_VALUE_TYPE, Vec<u8>)
     let mut ty = REG_VALUE_TYPE::default();
     let mut len = 0u32;
     unsafe {
-        if RegQueryValueExW(k.0, pcwstr(&n), None, Some(&mut ty), None, Some(&mut len)) != ERROR_SUCCESS {
+        if RegQueryValueExW(k.0, pcwstr(&n), None, Some(&mut ty), None, Some(&mut len))
+            != ERROR_SUCCESS
+        {
             return None;
         }
         let mut buf = vec![0u8; len as usize + 2];
-        if RegQueryValueExW(k.0, pcwstr(&n), None, Some(&mut ty), Some(buf.as_mut_ptr()), Some(&mut len)) != ERROR_SUCCESS {
+        if RegQueryValueExW(
+            k.0,
+            pcwstr(&n),
+            None,
+            Some(&mut ty),
+            Some(buf.as_mut_ptr()),
+            Some(&mut len),
+        ) != ERROR_SUCCESS
+        {
             return None;
         }
         buf.truncate(len as usize);
@@ -50,7 +70,12 @@ fn query(root: HKEY, path: &str, name: &str) -> Option<(REG_VALUE_TYPE, Vec<u8>)
 }
 
 fn bytes_to_string(b: &[u8]) -> String {
-    let w: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let w: Vec<u16> = b
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
     from_wide(&w)
 }
 
@@ -105,13 +130,26 @@ pub fn get_qword(root: HKEY, path: &str, name: &str) -> Option<u64> {
 /// Names of the direct subkeys of a key.
 pub fn subkeys(root: HKEY, path: &str) -> Vec<String> {
     use windows::Win32::System::Registry::RegEnumKeyExW;
-    let Ok(k) = open(root, path, false) else { return Vec::new() };
+    let Ok(k) = open(root, path, false) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     let mut i = 0u32;
     loop {
         let mut name = [0u16; 512];
         let mut len = name.len() as u32;
-        let r = unsafe { RegEnumKeyExW(k.0, i, Some(windows::core::PWSTR(name.as_mut_ptr())), &mut len, None, None, None, None) };
+        let r = unsafe {
+            RegEnumKeyExW(
+                k.0,
+                i,
+                Some(windows::core::PWSTR(name.as_mut_ptr())),
+                &mut len,
+                None,
+                None,
+                None,
+                None,
+            )
+        };
         if r != ERROR_SUCCESS {
             break;
         }

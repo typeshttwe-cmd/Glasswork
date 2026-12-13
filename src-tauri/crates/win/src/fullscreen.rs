@@ -1,14 +1,16 @@
 //! Detects a fullscreen app or game in front, so overlays can step aside.
 
 use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+};
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Shell::{
     SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsZoomed, GWL_STYLE,
-    WS_CAPTION,
+    GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId,
+    IsZoomed, GWL_STYLE, WS_CAPTION,
 };
 
 /// Returns the bounds of the monitor that has a fullscreen window in front,
@@ -27,7 +29,10 @@ pub fn fullscreen_monitor() -> Option<RECT> {
         let mut cls = [0u16; 64];
         let n = GetClassNameW(fg, &mut cls);
         let cls = String::from_utf16_lossy(&cls[..n.max(0) as usize]);
-        if matches!(cls.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+        if matches!(
+            cls.as_str(),
+            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+        ) {
             return None;
         }
         let mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
@@ -43,7 +48,8 @@ pub fn fullscreen_monitor() -> Option<RECT> {
             return None;
         }
         let m = mi.rcMonitor;
-        let covers = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
+        let covers =
+            r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
         // A maximized window with a title bar also covers the monitor when
         // the taskbar auto-hides; that is not fullscreen.
         let style = GetWindowLongPtrW(fg, GWL_STYLE) as u32;
@@ -66,7 +72,10 @@ pub fn foreground_maximized() -> Option<RECT> {
         let mut cls = [0u16; 64];
         let n = GetClassNameW(fg, &mut cls);
         let cls = String::from_utf16_lossy(&cls[..n.max(0) as usize]);
-        if matches!(cls.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+        if matches!(
+            cls.as_str(),
+            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+        ) {
             return None;
         }
         if !IsZoomed(fg).as_bool() {
@@ -94,7 +103,10 @@ pub fn shell_ui_in_front() -> bool {
         let cls = String::from_utf16_lossy(&cls[..n.max(0) as usize]);
         matches!(
             cls.as_str(),
-            "Windows.UI.Core.CoreWindow" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "XamlExplorerHostIslandWindow"
+            "Windows.UI.Core.CoreWindow"
+                | "Shell_TrayWnd"
+                | "Shell_SecondaryTrayWnd"
+                | "XamlExplorerHostIslandWindow"
         )
     }
 }

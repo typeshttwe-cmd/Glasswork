@@ -64,7 +64,8 @@ impl Manifest {
             .iter()
             .map(|m| {
                 let args = m.args.join(" ");
-                format!("{} {}", m.program, args).trim().to_string() + &format!(" (every {}s)", m.interval_secs)
+                format!("{} {}", m.program, args).trim().to_string()
+                    + &format!(" (every {}s)", m.interval_secs)
             })
             .collect();
         for c in &self.commands {
@@ -80,7 +81,8 @@ impl Manifest {
     /// to it, so editing the file (or replacing it with another of the same
     /// name) needs approval again.
     pub fn fingerprint(&self, file: &str) -> String {
-        let body = serde_json::to_string(&(file, &self.commands, &self.island_modules)).unwrap_or_default();
+        let body = serde_json::to_string(&(file, &self.commands, &self.island_modules))
+            .unwrap_or_default();
         // FNV-1a, 64-bit: stable across versions and platforms.
         let mut h: u64 = 0xcbf29ce484222325;
         for b in body.bytes() {
@@ -95,8 +97,10 @@ impl Manifest {
         if m.name.trim().is_empty() {
             return Err("Extension needs a \"name\".".into());
         }
-        m.commands.retain(|c| !c.keyword.trim().is_empty() && !c.target.trim().is_empty());
-        m.island_modules.retain(|x| !x.id.is_empty() && !x.program.is_empty());
+        m.commands
+            .retain(|c| !c.keyword.trim().is_empty() && !c.target.trim().is_empty());
+        m.island_modules
+            .retain(|x| !x.id.is_empty() && !x.program.is_empty());
         for x in &mut m.island_modules {
             x.interval_secs = x.interval_secs.clamp(5, 86_400);
         }
@@ -106,7 +110,10 @@ impl Manifest {
 
 /// Splits Spotlight input into a command keyword and the rest, if the first
 /// word matches one of `commands`.
-pub fn match_command<'a>(input: &'a str, commands: &'a [CustomCommand]) -> Option<(&'a CustomCommand, &'a str)> {
+pub fn match_command<'a>(
+    input: &'a str,
+    commands: &'a [CustomCommand],
+) -> Option<(&'a CustomCommand, &'a str)> {
     let input = input.trim_start();
     let (head, rest) = match input.split_once(char::is_whitespace) {
         Some((h, r)) => (h, r.trim()),
@@ -122,7 +129,11 @@ pub fn match_command<'a>(input: &'a str, commands: &'a [CustomCommand]) -> Optio
 /// otherwise with the raw text.
 pub fn expand_target(target: &str, query: &str) -> String {
     let is_url = target.contains("://");
-    let q = if is_url { url_encode(query) } else { query.to_string() };
+    let q = if is_url {
+        url_encode(query)
+    } else {
+        query.to_string()
+    };
     target.replace("{query}", &q)
 }
 
@@ -130,7 +141,9 @@ pub fn url_encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
             b' ' => out.push('+'),
             _ => out.push_str(&format!("%{b:02X}")),
         }
@@ -165,7 +178,10 @@ mod tests {
         }];
         let (c, rest) = match_command("GH  rust tauri", &cmds).unwrap();
         assert_eq!(rest, "rust tauri");
-        assert_eq!(expand_target(&c.target, rest), "https://github.com/search?q=rust+tauri");
+        assert_eq!(
+            expand_target(&c.target, rest),
+            "https://github.com/search?q=rust+tauri"
+        );
         assert!(match_command("ghost", &cmds).is_none());
         assert_eq!(expand_target("C:\\x\\{query}.txt", "a b"), "C:\\x\\a b.txt");
         assert_eq!(url_encode("c++ & ü"), "c%2B%2B+%26+%C3%BC");

@@ -99,11 +99,18 @@ pub fn state(app: &AppHandle, s: &Settings) -> Value {
             let entry = apps
                 .iter()
                 .find(|a| a.exe.as_deref() == Some(first.exe.as_str()))
-                .or_else(|| first.aumid.as_ref().and_then(|id| apps.iter().find(|a| a.id.eq_ignore_ascii_case(id))));
+                .or_else(|| {
+                    first
+                        .aumid
+                        .as_ref()
+                        .and_then(|id| apps.iter().find(|a| a.id.eq_ignore_ascii_case(id)))
+                });
             let (label, target) = match entry {
                 Some(e) => (e.name.clone(), e.target.clone()),
                 None => match &first.aumid {
-                    Some(id) if id.contains('!') => (first.title.clone(), format!("shell:AppsFolder\\{id}")),
+                    Some(id) if id.contains('!') => {
+                        (first.title.clone(), format!("shell:AppsFolder\\{id}"))
+                    }
                     _ => (pretty_exe_name(&first.exe), first.exe.clone()),
                 },
             };
@@ -123,7 +130,10 @@ pub fn state(app: &AppHandle, s: &Settings) -> Value {
 
 fn windows_for(app: &AppHandle, target: &str) -> Vec<win::winlist::AppWindow> {
     let id = identity(app, target);
-    win::winlist::list().into_iter().filter(|w| matches(&id, w)).collect()
+    win::winlist::list()
+        .into_iter()
+        .filter(|w| matches(&id, w))
+        .collect()
 }
 
 /// Activates an app's windows: one window toggles, several cycle.
@@ -169,7 +179,9 @@ pub fn click(app: &AppHandle, item: &DockItem) -> Result<&'static str, String> {
         DockItemKind::Stack { .. } => Ok("stack"),
         DockItemKind::Separator => Ok("opened"),
     };
-    app.state::<AppState>().poke_windows.store(true, Ordering::Relaxed);
+    app.state::<AppState>()
+        .poke_windows
+        .store(true, Ordering::Relaxed);
     r
 }
 
@@ -177,7 +189,9 @@ pub fn quit(app: &AppHandle, target: &str) {
     for w in windows_for(app, target) {
         win::winlist::close(w.hwnd);
     }
-    app.state::<AppState>().poke_windows.store(true, Ordering::Relaxed);
+    app.state::<AppState>()
+        .poke_windows
+        .store(true, Ordering::Relaxed);
 }
 
 pub fn new_item_id(s: &Settings) -> String {

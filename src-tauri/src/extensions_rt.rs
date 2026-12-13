@@ -51,7 +51,8 @@ pub fn load_all(dir: &Path, s: &Settings) -> Vec<LoadedExtension> {
                 Ok(m) => (m.fingerprint(&file), m.programs()),
                 Err(_) => (String::new(), Vec::new()),
             };
-            let needs_approval = !programs.is_empty() && !s.extensions.approved.contains(&fingerprint);
+            let needs_approval =
+                !programs.is_empty() && !s.extensions.approved.contains(&fingerprint);
             LoadedExtension {
                 enabled: switched_on && parsed.is_ok() && !needs_approval,
                 switched_on,
@@ -102,7 +103,11 @@ impl Modules {
     /// Runs due modules in the background; returns updates that finished
     /// since the last call.
     pub fn poll(&mut self, app: &AppHandle, s: &Settings) -> Vec<Value> {
-        if self.loaded_at.map(|t| t.elapsed() > Duration::from_secs(30)).unwrap_or(true) {
+        if self
+            .loaded_at
+            .map(|t| t.elapsed() > Duration::from_secs(30))
+            .unwrap_or(true)
+        {
             self.loaded_at = Some(Instant::now());
             self.defs = load_all(&dir(app), s)
                 .into_iter()
@@ -148,7 +153,8 @@ impl Modules {
             if *fresh {
                 *fresh = false;
                 if let Some(d) = self.defs.iter().find(|d| &d.id == id) {
-                    updates.push(json!({"id": id, "title": d.title, "glyph": d.glyph, "text": text}));
+                    updates
+                        .push(json!({"id": id, "title": d.title, "glyph": d.glyph, "text": text}));
                 }
             }
         }

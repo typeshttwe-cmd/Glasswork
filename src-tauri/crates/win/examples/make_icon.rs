@@ -23,7 +23,11 @@ fn squircle(px: f32, py: f32, c: f32, a: f32) -> f32 {
 }
 
 fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
-    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+    [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+    ]
 }
 
 fn over(dst: &mut [f32; 4], src: [f32; 3], a: f32) {
@@ -35,7 +39,11 @@ fn over(dst: &mut [f32; 4], src: [f32; 3], a: f32) {
 }
 
 fn hex(h: u32) -> [f32; 3] {
-    [((h >> 16) & 255) as f32 / 255.0, ((h >> 8) & 255) as f32 / 255.0, (h & 255) as f32 / 255.0]
+    [
+        ((h >> 16) & 255) as f32 / 255.0,
+        ((h >> 8) & 255) as f32 / 255.0,
+        (h & 255) as f32 / 255.0,
+    ]
 }
 
 fn main() {
@@ -60,7 +68,11 @@ fn main() {
                     let body = smooth(1.0, squircle(fx, fy, c, a));
                     if body > 0.0 {
                         let t = ((fy - (c - a)) / (2.0 * a)).clamp(0.0, 1.0);
-                        let mut col = if t < 0.55 { mix(top, mid, t / 0.55) } else { mix(mid, bot, (t - 0.55) / 0.45) };
+                        let mut col = if t < 0.55 {
+                            mix(top, mid, t / 0.55)
+                        } else {
+                            mix(mid, bot, (t - 0.55) / 0.45)
+                        };
                         // Soft glow from the upper left.
                         let gx = (fx - 330.0) / 520.0;
                         let gy = (fy - 260.0) / 520.0;
@@ -78,7 +90,10 @@ fn main() {
                         // Island pill.
                         let isl = smooth(1.0, rrect(fx, fy, c, 318.0, 190.0, 50.0, 50.0));
                         over(&mut p, hex(0x0b0b0f), isl * 0.94);
-                        let cam = smooth(1.0, ((fx - 640.0).powi(2) + (fy - 318.0).powi(2)).sqrt() - 18.0);
+                        let cam = smooth(
+                            1.0,
+                            ((fx - 640.0).powi(2) + (fy - 318.0).powi(2)).sqrt() - 18.0,
+                        );
                         over(&mut p, hex(0x1f2a44), cam * isl);
                         let wave = smooth(1.0, rrect(fx, fy, 420.0, 318.0, 34.0, 18.0, 18.0));
                         over(&mut p, hex(0x34c759), wave * isl * 0.9);
@@ -98,7 +113,10 @@ fn main() {
                             over(&mut p, tcol, tcov);
                         }
                         // Running dot.
-                        let dot = smooth(1.0, ((fx - (c - 201.0)).powi(2) + (fy - 762.0).powi(2)).sqrt() - 7.0);
+                        let dot = smooth(
+                            1.0,
+                            ((fx - (c - 201.0)).powi(2) + (fy - 762.0).powi(2)).sqrt() - 7.0,
+                        );
                         over(&mut p, [1.0, 1.0, 1.0], dot * 0.9);
                     }
                     for i in 0..4 {

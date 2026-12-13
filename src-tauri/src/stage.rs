@@ -54,7 +54,12 @@ pub fn snap_rect(snap: Snap, wa: (i32, i32, i32, i32), gap: i32) -> (i32, i32, i
         Snap::TopLeft => (x0, y0, half_w, half_h),
         Snap::TopRight => (x0 + half_w + gap, y0, w - half_w - gap, half_h),
         Snap::BottomLeft => (x0, y0 + half_h + gap, half_w, h - half_h - gap),
-        Snap::BottomRight => (x0 + half_w + gap, y0 + half_h + gap, w - half_w - gap, h - half_h - gap),
+        Snap::BottomRight => (
+            x0 + half_w + gap,
+            y0 + half_h + gap,
+            w - half_w - gap,
+            h - half_h - gap,
+        ),
         Snap::LeftThird => (x0, y0, third, h),
         Snap::CenterThird => (x0 + third + gap, y0, third, h),
         Snap::RightThird => (x0 + (third + gap) * 2, y0, w - (third + gap) * 2, h),
@@ -65,7 +70,9 @@ pub fn snap_rect(snap: Snap, wa: (i32, i32, i32, i32), gap: i32) -> (i32, i32, i
 
 /// Snaps a window (default: the foreground app window).
 pub fn snap_window(h: isize, snap: Snap, gap: f64) {
-    let Some(wa) = win::winlist::work_area_of(h) else { return };
+    let Some(wa) = win::winlist::work_area_of(h) else {
+        return;
+    };
     let scale = win::glass::dpi_scale_of(h);
     let (x, y, w, hh) = snap_rect(snap, wa, (gap * scale).round() as i32);
     win::winlist::place(h, x, y, w, hh);
@@ -90,7 +97,11 @@ pub fn overview(app: &AppHandle) -> Value {
     let wins = win::winlist::list();
     let mut apps: Vec<(String, Vec<Value>)> = Vec::new();
     for w in &wins {
-        let key = if w.exe.is_empty() { w.title.clone() } else { w.exe.clone() };
+        let key = if w.exe.is_empty() {
+            w.title.clone()
+        } else {
+            w.exe.clone()
+        };
         let entry = json!({
             "hwnd": w.hwnd,
             "title": w.title,
@@ -129,8 +140,12 @@ pub fn capture(name: &str, id: String) -> WindowGroup {
         if w.minimized || w.exe.is_empty() {
             continue;
         }
-        let Some(r) = win::winlist::rect(w.hwnd) else { continue };
-        let Some((l, t, rr, b)) = win::winlist::work_area_of(w.hwnd) else { continue };
+        let Some(r) = win::winlist::rect(w.hwnd) else {
+            continue;
+        };
+        let Some((l, t, rr, b)) = win::winlist::work_area_of(w.hwnd) else {
+            continue;
+        };
         let (ww, wh) = ((rr - l).max(1) as f64, (b - t).max(1) as f64);
         windows.push(SavedWindow {
             exe: w.exe.clone(),
@@ -142,7 +157,11 @@ pub fn capture(name: &str, id: String) -> WindowGroup {
             maximized: win::winlist::is_maximized(w.hwnd),
         });
     }
-    WindowGroup { id, name: name.to_string(), windows }
+    WindowGroup {
+        id,
+        name: name.to_string(),
+        windows,
+    }
 }
 
 /// Puts a group on stage: its windows are restored to their saved places

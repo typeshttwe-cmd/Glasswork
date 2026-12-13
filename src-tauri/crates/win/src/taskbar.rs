@@ -13,7 +13,9 @@ const ABS_ALWAYSONTOP: u32 = 2;
 fn data() -> APPBARDATA {
     APPBARDATA {
         cbSize: std::mem::size_of::<APPBARDATA>() as u32,
-        hWnd: unsafe { FindWindowW(windows::core::w!("Shell_TrayWnd"), PCWSTR::null()).unwrap_or_default() },
+        hWnd: unsafe {
+            FindWindowW(windows::core::w!("Shell_TrayWnd"), PCWSTR::null()).unwrap_or_default()
+        },
         ..Default::default()
     }
 }
@@ -40,7 +42,12 @@ fn bars() -> Vec<windows::Win32::Foundation::HWND> {
             out.push(h);
         }
         let mut after = None;
-        while let Ok(h) = FindWindowExW(None, after, windows::core::w!("Shell_SecondaryTrayWnd"), PCWSTR::null()) {
+        while let Ok(h) = FindWindowExW(
+            None,
+            after,
+            windows::core::w!("Shell_SecondaryTrayWnd"),
+            PCWSTR::null(),
+        ) {
             if h.is_invalid() {
                 break;
             }
@@ -54,7 +61,9 @@ fn bars() -> Vec<windows::Win32::Foundation::HWND> {
 /// True when any taskbar window is on screen.
 pub fn bar_shown() -> bool {
     use windows::Win32::UI::WindowsAndMessaging::IsWindowVisible;
-    bars().into_iter().any(|h| unsafe { IsWindowVisible(h).as_bool() })
+    bars()
+        .into_iter()
+        .any(|h| unsafe { IsWindowVisible(h).as_bool() })
 }
 
 /// Hides or shows the taskbar windows themselves. Used together with

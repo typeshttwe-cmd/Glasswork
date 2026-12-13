@@ -4,8 +4,8 @@
 use crate::{encode_png, hstr, Ctx, Res};
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::Graphics::Gdi::{
-    DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
-    DIB_RGB_COLORS, HBITMAP, HGDIOBJ,
+    DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER,
+    BI_RGB, DIB_RGB_COLORS, HBITMAP, HGDIOBJ,
 };
 use windows::Win32::UI::Shell::{
     IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
@@ -19,7 +19,10 @@ pub fn icon_png(parsing_name: &str, size: i32) -> Res<Vec<u8>> {
         let factory: IShellItemImageFactory =
             SHCreateItemFromParsingName(&hstr(&name), None).ctx("shell item")?;
         let hbmp = factory
-            .GetImage(SIZE { cx: size, cy: size }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)
+            .GetImage(
+                SIZE { cx: size, cy: size },
+                SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK,
+            )
             .ctx("image")?;
         let out = bitmap_to_png(hbmp);
         let _ = DeleteObject(HGDIOBJ(hbmp.0));
@@ -29,7 +32,12 @@ pub fn icon_png(parsing_name: &str, size: i32) -> Res<Vec<u8>> {
 
 unsafe fn bitmap_to_png(hbmp: HBITMAP) -> Res<Vec<u8>> {
     let mut bm = BITMAP::default();
-    if GetObjectW(HGDIOBJ(hbmp.0), std::mem::size_of::<BITMAP>() as i32, Some(&mut bm as *mut _ as _)) == 0 {
+    if GetObjectW(
+        HGDIOBJ(hbmp.0),
+        std::mem::size_of::<BITMAP>() as i32,
+        Some(&mut bm as *mut _ as _),
+    ) == 0
+    {
         return Err("bitmap info".into());
     }
     let (w, h) = (bm.bmWidth, bm.bmHeight.abs());
@@ -50,13 +58,21 @@ unsafe fn bitmap_to_png(hbmp: HBITMAP) -> Res<Vec<u8>> {
     };
     let mut px = vec![0u8; (w * h * 4) as usize];
     let dc = GetDC(None);
-    let lines = GetDIBits(dc, hbmp, 0, h as u32, Some(px.as_mut_ptr() as _), &mut info, DIB_RGB_COLORS);
+    let lines = GetDIBits(
+        dc,
+        hbmp,
+        0,
+        h as u32,
+        Some(px.as_mut_ptr() as _),
+        &mut info,
+        DIB_RGB_COLORS,
+    );
     ReleaseDC(None, dc);
     if lines == 0 {
         return Err("bitmap bits".into());
     }
-    let has_alpha = px.chunks_exact(4).any(|p| p[3] != 0);
-    for p in px.chunks_exact_mut(4) {
+    let has_alpha = px.as_chunks::<4>().0.iter().any(|p| p[3] != 0);
+    for p in px.as_chunks_mut::<4>().0 {
         p.swap(0, 2); // BGRA -> RGBA
         if !has_alpha {
             p[3] = 255;

@@ -106,7 +106,11 @@ pub fn handle(app: &AppHandle, req: Request<Vec<u8>>, responder: UriSchemeRespon
     match path.as_str() {
         "/icon" => {
             let target = q.get("t").cloned().unwrap_or_default();
-            let size: i32 = q.get("s").and_then(|s| s.parse().ok()).unwrap_or(128).clamp(16, 256);
+            let size: i32 = q
+                .get("s")
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(128)
+                .clamp(16, 256);
             // Key includes the file's modification time so updated apps refresh.
             let expanded = win::expand_env(&target);
             let mtime = std::fs::metadata(&expanded)
@@ -155,7 +159,11 @@ pub fn handle(app: &AppHandle, req: Request<Vec<u8>>, responder: UriSchemeRespon
         }
         "/wall" => {
             // The wallpaper of the monitor the widgets window is on.
-            let g = crate::overlay::GEOM.lock().get("widgets").copied().unwrap_or_default();
+            let g = crate::overlay::GEOM
+                .lock()
+                .get("widgets")
+                .copied()
+                .unwrap_or_default();
             std::thread::spawn(move || {
                 win::com_init_mta();
                 let walls = win::desktop::wallpapers().unwrap_or_default();
@@ -164,7 +172,11 @@ pub fn handle(app: &AppHandle, req: Request<Vec<u8>>, responder: UriSchemeRespon
                     .iter()
                     .find(|w| px >= w.left && px < w.right && py >= w.top && py < w.bottom)
                     .or_else(|| walls.first());
-                match w.and_then(|w| std::fs::read(&w.path).ok().map(|b| (b, mime_for(&w.path).unwrap_or("image/jpeg")))) {
+                match w.and_then(|w| {
+                    std::fs::read(&w.path)
+                        .ok()
+                        .map(|b| (b, mime_for(&w.path).unwrap_or("image/jpeg")))
+                }) {
                     Some((b, mime)) => respond(responder, 200, mime, b),
                     None => respond(responder, 404, "text/plain", Vec::new()),
                 }

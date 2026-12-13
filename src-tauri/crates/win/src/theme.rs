@@ -1,9 +1,11 @@
 //! Windows light/dark mode and accent color.
 
-use crate::{reg, wide, pcwstr, Res};
-use windows::UI::ViewManagement::{UIColorType, UISettings};
+use crate::{pcwstr, reg, wide, Res};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE};
+use windows::Win32::UI::WindowsAndMessaging::{
+    SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE,
+};
+use windows::UI::ViewManagement::{UIColorType, UISettings};
 
 const PERSONALIZE: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 

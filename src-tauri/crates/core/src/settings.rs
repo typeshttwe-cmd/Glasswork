@@ -633,22 +633,12 @@ impl Default for Spotlight {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
+#[derive(Default)]
 pub struct Weather {
     pub city: String,
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
     pub fahrenheit: bool,
-}
-
-impl Default for Weather {
-    fn default() -> Self {
-        Self {
-            city: String::new(),
-            latitude: None,
-            longitude: None,
-            fahrenheit: false,
-        }
-    }
 }
 
 // -------------------------------------------------------------- performance
@@ -923,7 +913,12 @@ impl Settings {
         let i = &mut self.island;
         clamp(&mut i.width, 120.0, 400.0, d.island.width);
         clamp(&mut i.offset_y, 0.0, 80.0, d.island.offset_y);
-        clamp(&mut i.activity_seconds, 0.8, 10.0, d.island.activity_seconds);
+        clamp(
+            &mut i.activity_seconds,
+            0.8,
+            10.0,
+            d.island.activity_seconds,
+        );
         if i.modules.is_empty() {
             i.modules = d.island.modules.clone();
         }
@@ -994,13 +989,22 @@ impl Settings {
         self.spotlight.clipboard_limit = self.spotlight.clipboard_limit.clamp(5, 200);
         clamp(&mut self.stage.gap, 0.0, 40.0, 8.0);
         // Version 3: the Dock gains a Launchpad button and a Downloads stack.
-        if self.version < 3 {
-            if !self.dock.items.iter().any(|i| i.kind == DockItemKind::Launchpad) {
-                self.dock.items.insert(
-                    0,
-                    DockItem { id: "launchpad".into(), label: "Launchpad".into(), kind: DockItemKind::Launchpad, custom_icon: None },
-                );
-            }
+        if self.version < 3
+            && !self
+                .dock
+                .items
+                .iter()
+                .any(|i| i.kind == DockItemKind::Launchpad)
+        {
+            self.dock.items.insert(
+                0,
+                DockItem {
+                    id: "launchpad".into(),
+                    label: "Launchpad".into(),
+                    kind: DockItemKind::Launchpad,
+                    custom_icon: None,
+                },
+            );
         }
         self.version = SETTINGS_VERSION;
         usize::from(before != *self)
@@ -1056,7 +1060,10 @@ mod tests {
         s.dock.items[1].id = s.dock.items[0].id.clone();
         assert_eq!(s.sanitize(), 1);
         assert_eq!(s.dock.icon_size, 112.0);
-        assert_eq!(s.appearance.glass_opacity, Appearance::default().glass_opacity);
+        assert_eq!(
+            s.appearance.glass_opacity,
+            Appearance::default().glass_opacity
+        );
         assert_eq!(s.appearance.accent, "#0a84ff");
         let ids: std::collections::HashSet<_> = s.dock.items.iter().map(|i| &i.id).collect();
         assert_eq!(ids.len(), s.dock.items.len());

@@ -191,7 +191,7 @@
             <div class="group">{GROUP[it.kind]}</div>
           {:else if i === 0}
             <div class="group">Top Hit</div>
-          {:else if i === 1 || it.kind !== items[i - 1].kind}
+          {:else if (i === 1 && items[0].kind !== "recent" && items[0].kind !== "clipboard") || it.kind !== items[i - 1].kind}
             <div class="group">{GROUP[it.kind] ?? "Results"}</div>
           {/if}
           {@const ic = iconFor(it)}

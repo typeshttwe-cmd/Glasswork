@@ -32,8 +32,14 @@ pub fn activity(app: &AppHandle, value: serde_json::Value) {
 
 pub fn spawn(app: AppHandle) {
     let a = app.clone();
-    std::thread::Builder::new().name("svc-fast".into()).spawn(move || fast_loop(a)).ok();
-    std::thread::Builder::new().name("svc-slow".into()).spawn(move || slow_loop(app)).ok();
+    std::thread::Builder::new()
+        .name("svc-fast".into())
+        .spawn(move || fast_loop(a))
+        .ok();
+    std::thread::Builder::new()
+        .name("svc-slow".into())
+        .spawn(move || slow_loop(app))
+        .ok();
 }
 
 fn fast_loop(app: AppHandle) {
@@ -57,7 +63,7 @@ fn fast_loop(app: AppHandle) {
 
         // Volume: cheap read every tick, device re-bind every 3 s.
         if let Some(a) = audio.as_mut() {
-            if tick % 20 == 0 {
+            if tick.is_multiple_of(20) {
                 a.refresh();
             }
             if let Ok(v) = a.get_cached() {
@@ -65,7 +71,10 @@ fn fast_loop(app: AppHandle) {
                     if (prev.level - v.level).abs() > 0.004 || prev.muted != v.muted {
                         let _ = app.emit("volume", v);
                         if s.island.show_volume {
-                            activity(&app, json!({"kind": "volume", "level": v.level, "muted": v.muted}));
+                            activity(
+                                &app,
+                                json!({"kind": "volume", "level": v.level, "muted": v.muted}),
+                            );
                         }
                     }
                 } else {
@@ -73,7 +82,7 @@ fn fast_loop(app: AppHandle) {
                 }
                 last_volume = Some(v);
             }
-        } else if tick % 40 == 0 {
+        } else if tick.is_multiple_of(40) {
             audio = win::audio::Audio::new().ok();
         }
 
@@ -97,8 +106,8 @@ fn fast_loop(app: AppHandle) {
         }
 
         // Every second: media, dock, fullscreen, downloads.
-        if tick % 6 == 0 {
-            if media.is_none() && tick % 60 == 0 {
+        if tick.is_multiple_of(6) {
+            if media.is_none() && tick.is_multiple_of(60) {
                 media = win::media::Media::new().ok();
             }
             if let Some(m) = media.as_mut() {
@@ -114,7 +123,10 @@ fn fast_loop(app: AppHandle) {
                         }
                         if info.track_key != last_track {
                             if !last_track.is_empty() && info.playing && s.island.show_media {
-                                activity(&app, json!({"kind": "track", "title": info.title, "artist": info.artist}));
+                                activity(
+                                    &app,
+                                    json!({"kind": "track", "title": info.title, "artist": info.artist}),
+                                );
                             }
                             last_track = info.track_key.clone();
                         }
@@ -131,9 +143,12 @@ fn fast_loop(app: AppHandle) {
             }
 
             // The menu bar names the app in front.
-            if s.menubar.enabled && tick % 3 == 0 {
+            if s.menubar.enabled && tick.is_multiple_of(3) {
                 let info = win::winlist::foreground_info();
-                let key = info.as_ref().map(|(h, _, _, t)| format!("{h}:{t}")).unwrap_or_default();
+                let key = info
+                    .as_ref()
+                    .map(|(h, _, _, t)| format!("{h}:{t}"))
+                    .unwrap_or_default();
                 if key != last_fg {
                     last_fg = key;
                     let v = match info {
@@ -143,7 +158,11 @@ fn fast_loop(app: AppHandle) {
                             let name = apps
                                 .iter()
                                 .find(|a| a.exe.as_deref() == Some(lower.as_str()))
-                                .or_else(|| aumid.as_ref().and_then(|id| apps.iter().find(|a| a.id.eq_ignore_ascii_case(id))))
+                                .or_else(|| {
+                                    aumid.as_ref().and_then(|id| {
+                                        apps.iter().find(|a| a.id.eq_ignore_ascii_case(id))
+                                    })
+                                })
                                 .map(|a| a.name.clone())
                                 .unwrap_or_else(|| crate::dock::pretty_exe_name(&exe));
                             json!({"name": name, "exe": exe, "title": title})
@@ -206,7 +225,10 @@ fn slow_loop(app: AppHandle) {
         let control_open = state.control_visible.load(Ordering::Relaxed);
 
         // Microphone and camera in use (island indicator).
-        if s.island.enabled && s.island.show_privacy && last_privacy_check.elapsed() >= Duration::from_secs(2) {
+        if s.island.enabled
+            && s.island.show_privacy
+            && last_privacy_check.elapsed() >= Duration::from_secs(2)
+        {
             last_privacy_check = Instant::now();
             let p = win::privacy::read();
             if p != last_privacy {
@@ -228,7 +250,11 @@ fn slow_loop(app: AppHandle) {
         }
 
         let ms = s.performance.metrics_interval_ms as u64;
-        let interval = Duration::from_millis(if s.performance.low_power { ms.max(3000) } else { ms });
+        let interval = Duration::from_millis(if s.performance.low_power {
+            ms.max(3000)
+        } else {
+            ms
+        });
         if last_metrics.elapsed() >= interval {
             last_metrics = Instant::now();
             let m = sampler.sample(true);
@@ -240,7 +266,10 @@ fn slow_loop(app: AppHandle) {
                 if let Some(prev) = &last_battery {
                     if b.present && s.island.show_battery {
                         if prev.plugged_in != b.plugged_in {
-                            activity(&app, json!({"kind": "power", "plugged": b.plugged_in, "percent": b.percent}));
+                            activity(
+                                &app,
+                                json!({"kind": "power", "plugged": b.plugged_in, "percent": b.percent}),
+                            );
                         } else if !b.plugged_in && b.percent <= 20 && prev.percent > 20 {
                             activity(&app, json!({"kind": "battery-low", "percent": b.percent}));
                         }
@@ -340,7 +369,9 @@ pub fn sync_clipboard_history(app: &AppHandle) {
     let on_change = {
         let app = app.clone();
         move || {
-            let Some(text) = win::clipboard::read_text_if_shareable() else { return };
+            let Some(text) = win::clipboard::read_text_if_shareable() else {
+                return;
+            };
             if text.trim().is_empty() || text.len() > 100_000 {
                 return;
             }
@@ -356,7 +387,8 @@ pub fn sync_clipboard_history(app: &AppHandle) {
         let app = app.clone();
         move || {
             let state = app.state::<AppState>();
-            let on = state.settings.read().spotlight.clipboard_history && !state.quitting.load(Ordering::Relaxed);
+            let on = state.settings.read().spotlight.clipboard_history
+                && !state.quitting.load(Ordering::Relaxed);
             if !on {
                 CLIP_WATCHING.store(false, Ordering::SeqCst);
             }

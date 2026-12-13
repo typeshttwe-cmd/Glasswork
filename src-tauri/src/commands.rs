@@ -133,16 +133,25 @@ pub fn import_settings() -> R<Option<Settings>> {
 pub fn pick_path(app: AppHandle, kind: String) -> Option<String> {
     let d = rfd::FileDialog::new();
     let p = match kind.as_str() {
-        "image" => d.add_filter("Images", &["jpg", "jpeg", "png", "bmp", "webp", "gif"]).pick_file(),
-        "video" => d
-            .add_filter("Videos and animated images", &["mp4", "webm", "mov", "m4v", "gif", "webp"])
+        "image" => d
+            .add_filter("Images", &["jpg", "jpeg", "png", "bmp", "webp", "gif"])
             .pick_file(),
-        "icon" => d.add_filter("Icons", &["png", "ico", "svg", "jpg", "jpeg", "webp"]).pick_file(),
+        "video" => d
+            .add_filter(
+                "Videos and animated images",
+                &["mp4", "webm", "mov", "m4v", "gif", "webp"],
+            )
+            .pick_file(),
+        "icon" => d
+            .add_filter("Icons", &["png", "ico", "svg", "jpg", "jpeg", "webp"])
+            .pick_file(),
         "app" => d
             .add_filter("Apps and shortcuts", &["exe", "lnk", "url", "bat", "cmd"])
             .pick_file(),
         "folder" => d.pick_folder(),
-        "json" => d.add_filter("Glasswork extension or theme", &["json"]).pick_file(),
+        "json" => d
+            .add_filter("Glasswork extension or theme", &["json"])
+            .pick_file(),
         _ => d.pick_file(),
     };
     // Let the dashboard preview a chosen video before it is applied.
@@ -156,7 +165,10 @@ pub fn pick_path(app: AppHandle, kind: String) -> Option<String> {
 
 #[tauri::command]
 pub fn set_hit_regions(window: WebviewWindow, state: State<AppState>, regions: Vec<Rect>) {
-    state.hit_regions.lock().insert(window.label().to_string(), regions);
+    state
+        .hit_regions
+        .lock()
+        .insert(window.label().to_string(), regions);
 }
 
 /// Runs on the main thread (sync command), where the plate window lives.
@@ -267,10 +279,16 @@ pub fn set_brightness(app: AppHandle, level: f32) -> R<()> {
     win::com_init_mta();
     let state = app.state::<AppState>();
     let cur = state.brightness.lock().clone();
-    let src = cur.as_ref().map(|b| b.source).ok_or("Brightness control is not available on this display")?;
+    let src = cur
+        .as_ref()
+        .map(|b| b.source)
+        .ok_or("Brightness control is not available on this display")?;
     win::brightness::set(level, src)?;
     *state.brightness.lock() = Some(win::brightness::BrightnessState { level, source: src });
-    let _ = app.emit("brightness", Some(win::brightness::BrightnessState { level, source: src }));
+    let _ = app.emit(
+        "brightness",
+        Some(win::brightness::BrightnessState { level, source: src }),
+    );
     Ok(())
 }
 
@@ -299,7 +317,10 @@ pub fn set_dark_mode(app: AppHandle, dark: bool) -> R<()> {
         let s = app2.state::<AppState>().settings.read().clone();
         let _ = app2.emit("dark", overlay::effective_dark(&s));
     });
-    services::activity(&app, json!({"kind": "toggle", "label": if dark { "Dark Mode" } else { "Light Mode" }, "on": dark}));
+    services::activity(
+        &app,
+        json!({"kind": "toggle", "label": if dark { "Dark Mode" } else { "Light Mode" }, "on": dark}),
+    );
     Ok(())
 }
 
@@ -311,7 +332,14 @@ pub fn get_dark_mode() -> bool {
 // -------------------------------------------------------------------- dock
 
 fn find_item(state: &AppState, id: &str) -> Option<DockItem> {
-    state.settings.read().dock.items.iter().find(|i| i.id == id).cloned()
+    state
+        .settings
+        .read()
+        .dock
+        .items
+        .iter()
+        .find(|i| i.id == id)
+        .cloned()
 }
 
 #[tauri::command(async)]
@@ -324,15 +352,22 @@ pub fn dock_click(app: AppHandle, id: String) -> R<String> {
 #[tauri::command(async)]
 pub fn dock_focus_windows(app: AppHandle, hwnds: Vec<isize>) {
     let all = win::winlist::list();
-    let ws: Vec<_> = all.into_iter().filter(|w| hwnds.contains(&w.hwnd)).collect();
+    let ws: Vec<_> = all
+        .into_iter()
+        .filter(|w| hwnds.contains(&w.hwnd))
+        .collect();
     dock::focus_windows(&ws);
-    app.state::<AppState>().poke_windows.store(true, Ordering::Relaxed);
+    app.state::<AppState>()
+        .poke_windows
+        .store(true, Ordering::Relaxed);
 }
 
 #[tauri::command(async)]
 pub fn focus_window(app: AppHandle, hwnd: isize) {
     win::winlist::activate(hwnd, false);
-    app.state::<AppState>().poke_windows.store(true, Ordering::Relaxed);
+    app.state::<AppState>()
+        .poke_windows
+        .store(true, Ordering::Relaxed);
 }
 
 #[tauri::command(async)]
@@ -343,7 +378,9 @@ pub fn dock_quit(app: AppHandle, target: String) {
 #[tauri::command(async)]
 pub fn open_target(app: AppHandle, target: String, args: Option<String>) -> R<()> {
     win::launch::open(&target, args.as_deref().unwrap_or(""))?;
-    app.state::<AppState>().poke_windows.store(true, Ordering::Relaxed);
+    app.state::<AppState>()
+        .poke_windows
+        .store(true, Ordering::Relaxed);
     Ok(())
 }
 
@@ -378,14 +415,25 @@ pub fn dock_pin(app: AppHandle, target: String, label: String) -> R<Settings> {
             .dock
             .items
             .iter()
-            .position(|i| matches!(i.kind, DockItemKind::Separator | DockItemKind::Folder { .. } | DockItemKind::Stack { .. } | DockItemKind::Trash))
+            .position(|i| {
+                matches!(
+                    i.kind,
+                    DockItemKind::Separator
+                        | DockItemKind::Folder { .. }
+                        | DockItemKind::Stack { .. }
+                        | DockItemKind::Trash
+                )
+            })
             .unwrap_or(s.dock.items.len());
         s.dock.items.insert(
             at,
             DockItem {
                 id,
                 label,
-                kind: DockItemKind::App { target, args: String::new() },
+                kind: DockItemKind::App {
+                    target,
+                    args: String::new(),
+                },
                 custom_icon: None,
             },
         );
@@ -419,7 +467,9 @@ pub fn dock_reorder(app: AppHandle, ids: Vec<String>) -> R<Settings> {
 pub fn empty_trash(app: AppHandle) -> R<()> {
     win::recycle::empty()?;
     *dock::TRASH_FULL.lock() = win::recycle::item_count() > 0;
-    app.state::<AppState>().poke_windows.store(true, Ordering::Relaxed);
+    app.state::<AppState>()
+        .poke_windows
+        .store(true, Ordering::Relaxed);
     Ok(())
 }
 
@@ -513,19 +563,30 @@ pub fn widgets_reset_layout(app: AppHandle) -> R<Settings> {
 pub fn start_timer(app: &AppHandle, secs: u64, label: &str) {
     let state = app.state::<AppState>();
     *state.timer.lock() = Timer {
-        label: if label.is_empty() { "Timer".into() } else { label.into() },
+        label: if label.is_empty() {
+            "Timer".into()
+        } else {
+            label.into()
+        },
         total: secs,
         ends: Some(Instant::now() + Duration::from_secs(secs)),
         paused_left: None,
     };
     let st = state.timer.lock().state();
     let _ = app.emit("timer", &st);
-    services::activity(app, json!({"kind": "timer-start", "label": st.label, "total": secs}));
+    services::activity(
+        app,
+        json!({"kind": "timer-start", "label": st.label, "total": secs}),
+    );
 }
 
 #[tauri::command]
 pub fn timer_start(app: AppHandle, secs: u64, label: Option<String>) {
-    start_timer(&app, secs.clamp(1, 172_800), label.as_deref().unwrap_or("Timer"));
+    start_timer(
+        &app,
+        secs.clamp(1, 172_800),
+        label.as_deref().unwrap_or("Timer"),
+    );
 }
 
 #[tauri::command]
@@ -665,7 +726,10 @@ pub fn weather_geocode(name: String) -> R<Value> {
 // -------------------------------------------------------------- extensions
 
 #[tauri::command]
-pub fn extensions_list(app: AppHandle, state: State<AppState>) -> Vec<extensions_rt::LoadedExtension> {
+pub fn extensions_list(
+    app: AppHandle,
+    state: State<AppState>,
+) -> Vec<extensions_rt::LoadedExtension> {
     let s = state.settings.read().clone();
     extensions_rt::load_all(&extensions_rt::dir(&app), &s)
 }
@@ -700,7 +764,11 @@ pub fn last_activity(state: State<AppState>) -> Option<Value> {
 /// Whether this overlay is currently shown (panels and the dashboard: true).
 #[tauri::command]
 pub fn overlay_visible(window: WebviewWindow) -> bool {
-    overlay::GEOM.lock().get(window.label()).map(|g| g.visible).unwrap_or(true)
+    overlay::GEOM
+        .lock()
+        .get(window.label())
+        .map(|g| g.visible)
+        .unwrap_or(true)
 }
 
 // ------------------------------------------------------------ stage manager
@@ -712,20 +780,31 @@ pub fn stage_overview(app: AppHandle) -> Value {
 
 #[tauri::command(async)]
 pub fn stage_save_group(app: AppHandle, name: String) -> R<Settings> {
-    let name = if name.trim().is_empty() { "Group".to_string() } else { name.trim().to_string() };
+    let name = if name.trim().is_empty() {
+        "Group".to_string()
+    } else {
+        name.trim().to_string()
+    };
     mutate(&app, |s| {
         let mut n = s.stage.groups.len() + 1;
         while s.stage.groups.iter().any(|g| g.id == format!("group-{n}")) {
             n += 1;
         }
-        s.stage.groups.push(crate::stage::capture(&name, format!("group-{n}")));
+        s.stage
+            .groups
+            .push(crate::stage::capture(&name, format!("group-{n}")));
     })
 }
 
 #[tauri::command(async)]
 pub fn stage_apply_group(app: AppHandle, id: String) -> R<()> {
     let s = app.state::<AppState>().settings.read().clone();
-    let g = s.stage.groups.iter().find(|g| g.id == id).ok_or("Unknown group")?;
+    let g = s
+        .stage
+        .groups
+        .iter()
+        .find(|g| g.id == id)
+        .ok_or("Unknown group")?;
     crate::stage::apply(g, s.stage.minimize_others);
     if let Some(w) = app.get_webview_window("stage") {
         let _ = w.hide();
@@ -741,7 +820,9 @@ pub fn stage_delete_group(app: AppHandle, id: String) -> R<Settings> {
 #[tauri::command(async)]
 pub fn stage_snap(app: AppHandle, hwnd: Option<isize>, snap: crate::stage::Snap) -> R<()> {
     let gap = app.state::<AppState>().settings.read().stage.gap;
-    let h = hwnd.or_else(win::winlist::foreground_app).ok_or("No window to arrange")?;
+    let h = hwnd
+        .or_else(win::winlist::foreground_app)
+        .ok_or("No window to arrange")?;
     crate::stage::snap_window(h, snap, gap);
     Ok(())
 }
@@ -766,13 +847,20 @@ pub fn dock_stack(path: String) -> R<Vec<Value>> {
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().to_string();
             // Partial downloads and hidden files do not belong in a stack.
-            if name.starts_with('.') || name.ends_with(".crdownload") || name.ends_with(".part") || name.ends_with(".tmp") {
+            if name.starts_with('.')
+                || name.ends_with(".crdownload")
+                || name.ends_with(".part")
+                || name.ends_with(".tmp")
+            {
                 return None;
             }
             let md = e.metadata().ok()?;
             let t = md.modified().ok()?;
             let p = e.path().to_string_lossy().to_string();
-            Some((t, json!({"name": name, "path": p, "dir": md.is_dir(), "size": md.len()})))
+            Some((
+                t,
+                json!({"name": name, "path": p, "dir": md.is_dir(), "size": md.len()}),
+            ))
         })
         .collect();
     files.sort_by(|a, b| b.0.cmp(&a.0));
@@ -852,7 +940,11 @@ pub fn icon_pack_list(path: String) -> Vec<String> {
                 .filter_map(|e| {
                     let p = e.path();
                     let ext = p.extension()?.to_string_lossy().to_lowercase();
-                    if ext == "png" || ext == "ico" { Some(p.file_name()?.to_string_lossy().to_lowercase()) } else { None }
+                    if ext == "png" || ext == "ico" {
+                        Some(p.file_name()?.to_string_lossy().to_lowercase())
+                    } else {
+                        None
+                    }
                 })
                 .collect()
         })
@@ -901,7 +993,9 @@ pub fn extension_approve(app: AppHandle, file: String, fingerprint: String) -> R
 
 #[tauri::command]
 pub fn extension_revoke(app: AppHandle, fingerprint: String) -> R<Settings> {
-    mutate(&app, |s| s.extensions.approved.retain(|f| f != &fingerprint))
+    mutate(&app, |s| {
+        s.extensions.approved.retain(|f| f != &fingerprint)
+    })
 }
 
 /// Copies a manifest into the extensions folder after checking it parses.
@@ -942,20 +1036,29 @@ pub fn theme_files(app: AppHandle) -> Vec<Value> {
         .filter(|e| e.path().extension().map(|x| x == "json").unwrap_or(false))
         .filter_map(|e| {
             let t = std::fs::read_to_string(e.path()).ok()?;
-            let f: themes::ThemeFile = serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()?;
+            let f: themes::ThemeFile =
+                serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()?;
             Some(json!({"file": e.file_name().to_string_lossy(), "theme": f}))
         })
         .collect();
-    out.sort_by(|a, b| a["theme"]["name"].as_str().cmp(&b["theme"]["name"].as_str()));
+    out.sort_by(|a, b| {
+        a["theme"]["name"]
+            .as_str()
+            .cmp(&b["theme"]["name"].as_str())
+    });
     out
 }
 
 /// Returns `settings` with a theme file applied (preview; not saved).
 #[tauri::command(async)]
 pub fn theme_file_preview(app: AppHandle, mut settings: Settings, file: String) -> R<Settings> {
-    let name = std::path::Path::new(&file).file_name().ok_or("Bad file name")?.to_owned();
+    let name = std::path::Path::new(&file)
+        .file_name()
+        .ok_or("Bad file name")?
+        .to_owned();
     let t = std::fs::read_to_string(themes_dir(&app).join(name)).map_err(|e| e.to_string())?;
-    let f: themes::ThemeFile = serde_json::from_str(t.trim_start_matches('\u{feff}')).map_err(|e| format!("Not a theme file: {e}"))?;
+    let f: themes::ThemeFile = serde_json::from_str(t.trim_start_matches('\u{feff}'))
+        .map_err(|e| format!("Not a theme file: {e}"))?;
     if themes::apply_theme_file(&mut settings, &f) == 0 {
         return Err("This theme file has no values Glasswork can use.".into());
     }
@@ -973,24 +1076,35 @@ pub fn theme_file_install(app: AppHandle) -> R<Option<String>> {
         return Ok(None);
     };
     let t = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    let f: themes::ThemeFile = serde_json::from_str(t.trim_start_matches('\u{feff}')).map_err(|e| format!("Not a theme file: {e}"))?;
+    let f: themes::ThemeFile = serde_json::from_str(t.trim_start_matches('\u{feff}'))
+        .map_err(|e| format!("Not a theme file: {e}"))?;
     let dir = themes_dir(&app);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let name = path.file_name().map(|n| n.to_owned()).ok_or("Bad file name")?;
+    let name = path
+        .file_name()
+        .map(|n| n.to_owned())
+        .ok_or("Bad file name")?;
     std::fs::write(dir.join(&name), t).map_err(|e| e.to_string())?;
     Ok(Some(f.name))
 }
 
 #[tauri::command(async)]
 pub fn theme_file_delete(app: AppHandle, file: String) -> R<()> {
-    let name = std::path::Path::new(&file).file_name().ok_or("Bad file name")?.to_owned();
+    let name = std::path::Path::new(&file)
+        .file_name()
+        .ok_or("Bad file name")?
+        .to_owned();
     std::fs::remove_file(themes_dir(&app).join(name)).map_err(|e| e.to_string())
 }
 
 /// Saves the look of `settings` as a shareable theme file.
 #[tauri::command(async)]
 pub fn theme_export(settings: Settings, name: String) -> R<Option<String>> {
-    let name = if name.trim().is_empty() { "My Theme".to_string() } else { name.trim().to_string() };
+    let name = if name.trim().is_empty() {
+        "My Theme".to_string()
+    } else {
+        name.trim().to_string()
+    };
     let Some(path) = rfd::FileDialog::new()
         .set_title("Export theme")
         .set_file_name(format!("{name}.json"))
@@ -1000,6 +1114,10 @@ pub fn theme_export(settings: Settings, name: String) -> R<Option<String>> {
         return Ok(None);
     };
     let f = themes::export_theme(&settings, &name);
-    std::fs::write(&path, serde_json::to_vec_pretty(&f).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::write(
+        &path,
+        serde_json::to_vec_pretty(&f).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     Ok(Some(path.to_string_lossy().to_string()))
 }

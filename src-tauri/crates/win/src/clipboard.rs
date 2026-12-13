@@ -2,7 +2,9 @@
 
 use crate::Res;
 use windows::Win32::Foundation::{HANDLE, HGLOBAL};
-use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
+use windows::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+};
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 
 const CF_UNICODETEXT: u32 = 13;
@@ -23,7 +25,8 @@ pub fn set_text(text: &str) -> Res<()> {
         }
         let result = (|| {
             EmptyClipboard().map_err(|e| e.to_string())?;
-            let mem: HGLOBAL = GlobalAlloc(GMEM_MOVEABLE, w.len() * 2).map_err(|e| e.to_string())?;
+            let mem: HGLOBAL =
+                GlobalAlloc(GMEM_MOVEABLE, w.len() * 2).map_err(|e| e.to_string())?;
             let ptr = GlobalLock(mem) as *mut u16;
             if ptr.is_null() {
                 return Err("GlobalLock failed".to_string());
@@ -43,7 +46,9 @@ pub fn set_text(text: &str) -> Res<()> {
 /// or "CanIncludeInClipboardHistory" = 0).
 pub fn read_text_if_shareable() -> Option<String> {
     use windows::core::w;
-    use windows::Win32::System::DataExchange::{GetClipboardData, IsClipboardFormatAvailable, RegisterClipboardFormatW};
+    use windows::Win32::System::DataExchange::{
+        GetClipboardData, IsClipboardFormatAvailable, RegisterClipboardFormatW,
+    };
     const CF_UNICODETEXT: u32 = 13;
     unsafe {
         let exclude = RegisterClipboardFormatW(w!("ExcludeClipboardContentFromMonitorProcessing"));
@@ -107,9 +112,14 @@ unsafe extern "system" fn clip_proc(
 /// Calls `on_change` on a dedicated thread every time the clipboard
 /// changes, for as long as `keep_going` returns true (checked on each
 /// change and once a second).
-pub fn watch(on_change: impl Fn() + Send + 'static, keep_going: impl Fn() -> bool + Send + 'static) {
+pub fn watch(
+    on_change: impl Fn() + Send + 'static,
+    keep_going: impl Fn() -> bool + Send + 'static,
+) {
     use windows::core::w;
-    use windows::Win32::System::DataExchange::{AddClipboardFormatListener, RemoveClipboardFormatListener};
+    use windows::Win32::System::DataExchange::{
+        AddClipboardFormatListener, RemoveClipboardFormatListener,
+    };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::*;
     std::thread::Builder::new()
@@ -117,7 +127,12 @@ pub fn watch(on_change: impl Fn() + Send + 'static, keep_going: impl Fn() -> boo
         .spawn(move || unsafe {
             let inst = GetModuleHandleW(None).unwrap_or_default();
             let class = w!("GlassworkClipboard");
-            let wc = WNDCLASSW { lpfnWndProc: Some(clip_proc), hInstance: inst.into(), lpszClassName: class, ..Default::default() };
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(clip_proc),
+                hInstance: inst.into(),
+                lpszClassName: class,
+                ..Default::default()
+            };
             RegisterClassW(&wc);
             let Ok(h) = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
