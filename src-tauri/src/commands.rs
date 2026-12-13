@@ -182,6 +182,9 @@ pub fn open_panel(app: AppHandle, name: String, section: Option<String>) {
     match name.as_str() {
         "spotlight" => overlay::show_spotlight(&app),
         "control" => overlay::show_control(&app),
+        "launchpad" => overlay::show_launchpad(&app),
+        "notifications" => overlay::show_notifications(&app),
+        "stage" => overlay::show_stage(&app),
         _ => overlay::show_dashboard(&app, section.as_deref()),
     }
 }
@@ -371,7 +374,7 @@ pub fn dock_pin(app: AppHandle, target: String, label: String) -> R<Settings> {
             .dock
             .items
             .iter()
-            .position(|i| matches!(i.kind, DockItemKind::Separator | DockItemKind::Folder { .. } | DockItemKind::Trash))
+            .position(|i| matches!(i.kind, DockItemKind::Separator | DockItemKind::Folder { .. } | DockItemKind::Stack { .. } | DockItemKind::Trash))
             .unwrap_or(s.dock.items.len());
         s.dock.items.insert(
             at,
@@ -693,4 +696,142 @@ pub fn last_activity(state: State<AppState>) -> Option<Value> {
 #[tauri::command]
 pub fn overlay_visible(window: WebviewWindow) -> bool {
     overlay::GEOM.lock().get(window.label()).map(|g| g.visible).unwrap_or(true)
+}
+
+// ------------------------------------------------------------ stage manager
+
+#[tauri::command(async)]
+pub fn stage_overview(app: AppHandle) -> Value {
+    crate::stage::overview(&app)
+}
+
+#[tauri::command(async)]
+pub fn stage_save_group(app: AppHandle, name: String) -> R<Settings> {
+    let name = if name.trim().is_empty() { "Group".to_string() } else { name.trim().to_string() };
+    mutate(&app, |s| {
+        let mut n = s.stage.groups.len() + 1;
+        while s.stage.groups.iter().any(|g| g.id == format!("group-{n}")) {
+            n += 1;
+        }
+        s.stage.groups.push(crate::stage::capture(&name, format!("group-{n}")));
+    })
+}
+
+#[tauri::command(async)]
+pub fn stage_apply_group(app: AppHandle, id: String) -> R<()> {
+    let s = app.state::<AppState>().settings.read().clone();
+    let g = s.stage.groups.iter().find(|g| g.id == id).ok_or("Unknown group")?;
+    crate::stage::apply(g, s.stage.minimize_others);
+    if let Some(w) = app.get_webview_window("stage") {
+        let _ = w.hide();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn stage_delete_group(app: AppHandle, id: String) -> R<Settings> {
+    mutate(&app, |s| s.stage.groups.retain(|g| g.id != id))
+}
+
+#[tauri::command(async)]
+pub fn stage_snap(app: AppHandle, hwnd: Option<isize>, snap: crate::stage::Snap) -> R<()> {
+    let gap = app.state::<AppState>().settings.read().stage.gap;
+    let h = hwnd.or_else(win::winlist::foreground_app).ok_or("No window to arrange")?;
+    crate::stage::snap_window(h, snap, gap);
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn stage_focus(app: AppHandle, hwnd: isize) {
+    if let Some(w) = app.get_webview_window("stage") {
+        let _ = w.hide();
+    }
+    win::winlist::activate(hwnd, false);
+}
+
+// --------------------------------------------------------------- dock stack
+
+/// The newest files of a folder, for a Dock stack.
+#[tauri::command(async)]
+pub fn dock_stack(path: String) -> R<Vec<Value>> {
+    let dir = win::expand_env(&path);
+    let mut files: Vec<(std::time::SystemTime, Value)> = std::fs::read_dir(&dir)
+        .map_err(|e| format!("{dir}: {e}"))?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            // Partial downloads and hidden files do not belong in a stack.
+            if name.starts_with('.') || name.ends_with(".crdownload") || name.ends_with(".part") || name.ends_with(".tmp") {
+                return None;
+            }
+            let md = e.metadata().ok()?;
+            let t = md.modified().ok()?;
+            let p = e.path().to_string_lossy().to_string();
+            Some((t, json!({"name": name, "path": p, "dir": md.is_dir(), "size": md.len()})))
+        })
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    Ok(files.into_iter().take(24).map(|(_, v)| v).collect())
+}
+
+// ------------------------------------------------------ notification center
+
+#[tauri::command]
+pub fn notices_list(app: AppHandle) -> Vec<Value> {
+    crate::notices::list(&app)
+}
+
+#[tauri::command]
+pub fn notices_dismiss(app: AppHandle, id: Option<u64>, source: Option<String>) {
+    crate::notices::dismiss(&app, id, source);
+}
+
+#[tauri::command]
+pub fn focus_set(app: AppHandle, on: bool) {
+    crate::notices::set_focus(&app, on);
+}
+
+#[tauri::command]
+pub fn focus_get(state: State<AppState>) -> bool {
+    state.focus.load(Ordering::Relaxed)
+}
+
+// ---------------------------------------------------------------- launchpad
+
+#[tauri::command]
+pub fn launchpad_hide(app: AppHandle) {
+    overlay::hide_launchpad(&app);
+}
+
+#[tauri::command]
+pub fn launchpad_save(
+    app: AppHandle,
+    order: Vec<String>,
+    folders: Vec<glasswork_core::settings::LaunchFolder>,
+    hidden: Vec<String>,
+) -> R<Settings> {
+    mutate(&app, |s| {
+        s.launchpad.order = order;
+        s.launchpad.folders = folders;
+        s.launchpad.hidden = hidden;
+    })
+}
+
+#[tauri::command(async)]
+pub fn launch_app(app: AppHandle, target: String) -> R<()> {
+    win::launch::open(&target, "")?;
+    overlay::hide_launchpad(&app);
+    Ok(())
+}
+
+// --------------------------------------------------------- clipboard history
+
+#[tauri::command]
+pub fn clipboard_list(state: State<AppState>) -> Vec<String> {
+    state.clipboard.lock().iter().cloned().collect()
+}
+
+#[tauri::command]
+pub fn clipboard_clear(state: State<AppState>) {
+    state.clipboard.lock().clear();
 }

@@ -6,6 +6,7 @@
 #![cfg(windows)]
 #![allow(clippy::missing_safety_doc)]
 
+pub mod appbar;
 pub mod apps;
 pub mod audio;
 pub mod brightness;
@@ -20,6 +21,7 @@ pub mod launch;
 pub mod media;
 pub mod metrics;
 pub mod power;
+pub mod process;
 pub mod radios;
 pub mod recycle;
 pub mod reg;

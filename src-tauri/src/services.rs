@@ -8,7 +8,7 @@
 //! Everything is emitted as events only when it changes, so idle cost is a
 //! handful of cheap Win32 calls per second.
 
-use crate::overlay::{self, GEOM};
+use crate::overlay;
 use crate::state::AppState;
 use crate::{dock, downloads, extensions_rt};
 use glasswork_win as win;
@@ -19,7 +19,14 @@ use tauri::{AppHandle, Emitter, Manager};
 
 /// Sends a transient "activity" to the island (volume HUD, track change...).
 pub fn activity(app: &AppHandle, value: serde_json::Value) {
-    *app.state::<AppState>().last_activity.lock() = Some(value.clone());
+    crate::notices::record(app, &value);
+    let state = app.state::<AppState>();
+    // In Focus only finished timers reach the island.
+    let kind = value.get("kind").and_then(|k| k.as_str()).unwrap_or("");
+    if state.focus.load(Ordering::Relaxed) && kind != "timer-done" && kind != "focus" {
+        return;
+    }
+    *state.last_activity.lock() = Some(value.clone());
     let _ = app.emit_to("island", "activity", value);
 }
 
@@ -40,6 +47,7 @@ fn fast_loop(app: AppHandle) {
     let mut last_timer_emit = Instant::now() - Duration::from_secs(10);
     let mut dl = downloads::Watcher::new();
     let mut tick: u64 = 0;
+    let mut last_fg = String::new();
     loop {
         let state = app.state::<AppState>();
         if state.quitting.load(Ordering::Relaxed) {
@@ -122,6 +130,30 @@ fn fast_loop(app: AppHandle) {
                 }
             }
 
+            // The menu bar names the app in front.
+            if s.menubar.enabled && tick % 3 == 0 {
+                let info = win::winlist::foreground_info();
+                let key = info.as_ref().map(|(h, _, _, t)| format!("{h}:{t}")).unwrap_or_default();
+                if key != last_fg {
+                    last_fg = key;
+                    let v = match info {
+                        Some((_, exe, aumid, title)) => {
+                            let apps = state.apps.read().clone();
+                            let lower = exe.to_lowercase();
+                            let name = apps
+                                .iter()
+                                .find(|a| a.exe.as_deref() == Some(lower.as_str()))
+                                .or_else(|| aumid.as_ref().and_then(|id| apps.iter().find(|a| a.id.eq_ignore_ascii_case(id))))
+                                .map(|a| a.name.clone())
+                                .unwrap_or_else(|| crate::dock::pretty_exe_name(&exe));
+                            json!({"name": name, "exe": exe, "title": title})
+                        }
+                        None => json!({"name": "Desktop", "exe": "", "title": ""}),
+                    };
+                    let _ = app.emit_to("menubar", "foreground", v);
+                }
+            }
+
             if s.dock.enabled {
                 let poke = state.poke_windows.swap(false, Ordering::Relaxed);
                 let d = dock::state(&app, &s);
@@ -131,7 +163,7 @@ fn fast_loop(app: AppHandle) {
                 }
             }
 
-            fullscreen_guard(&app, &s);
+            crate::winmgr::reconcile(&app, &s);
 
             if s.island.show_downloads {
                 for ev in dl.poll() {
@@ -148,63 +180,6 @@ fn fast_loop(app: AppHandle) {
 
         tick = tick.wrapping_add(1);
         std::thread::sleep(Duration::from_millis(150));
-    }
-}
-
-/// Hides the island and dock while a fullscreen app is in front on their
-/// monitor, and brings them back afterwards.
-static WALL_PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-fn fullscreen_guard(app: &AppHandle, s: &glasswork_core::Settings) {
-    let any_fs = win::fullscreen::fullscreen_monitor();
-    let fs = if s.performance.hide_on_fullscreen { any_fs } else { None };
-    // A maximized window hides the desktop (widgets, wallpaper) on its monitor.
-    let maxed = win::fullscreen::foreground_maximized();
-    // The animated wallpaper stops decoding while it cannot be seen: a
-    // fullscreen app or game anywhere, or (if asked) a maximized window.
-    if s.wallpaper.mode == glasswork_core::settings::WallpaperMode::Animated {
-        let pause = any_fs.is_some() || (s.wallpaper.pause_when_covered && maxed.is_some());
-        if WALL_PAUSED.swap(pause, Ordering::Relaxed) != pause {
-            let _ = app.emit_to("wallpaper", "wallpaper-pause", pause);
-        }
-    }
-    // Each overlay should be shown exactly when it is enabled and nothing
-    // covers it. Compare with what Windows actually shows and correct it, so
-    // an overlay can never stay stuck hidden (or shown) by an earlier race.
-    let mut changes: Vec<(&str, bool)> = Vec::new();
-    for label in ["island", "dock", "widgets"] {
-        let enabled = match label {
-            "island" => s.island.enabled,
-            "dock" => s.dock.enabled,
-            _ => s.widgets.enabled,
-        };
-        let g = GEOM.lock().get(label).copied();
-        let Some(g) = g else { continue };
-        let Some(h) = app.get_webview_window(label).and_then(|w| overlay::hwnd(&w)) else { continue };
-        let (cx, cy) = (g.x + g.w / 2, g.y + g.h / 2);
-        let within = |r: windows::Win32::Foundation::RECT| cx >= r.left && cx < r.right && cy >= r.top && cy < r.bottom;
-        let mut cover = fs.map(within).unwrap_or(false);
-        if label == "widgets" {
-            // Desktop widgets cannot be seen under a maximized window, and
-            // need not render.
-            cover = cover || maxed.map(within).unwrap_or(false);
-        }
-        let want = enabled && !cover;
-        if win::glass::is_shown(h) != want || g.visible != want {
-            changes.push((label, want));
-        }
-    }
-    // No lock is held here: showing a window waits on the main thread.
-    for (label, want) in changes {
-        overlay::set_visible(app, label, want);
-    }
-    if s.dock.enabled {
-        overlay::repair_plate(app);
-    }
-    // Explorer re-shows the taskbar now and then (Start, display changes);
-    // hide it again while the Dock replaces it.
-    if s.dock.enabled && s.dock.hide_taskbar && win::taskbar::bar_shown() && !win::fullscreen::shell_ui_in_front() {
-        win::taskbar::set_bar_hidden(true);
     }
 }
 
@@ -334,4 +309,47 @@ fn screens_key(app: &AppHandle) -> String {
         })
         .collect::<Vec<_>>()
         .join(";")
+}
+
+static CLIP_WATCHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Starts or stops the clipboard history to match the settings. History is
+/// memory-only and is wiped when it is turned off.
+pub fn sync_clipboard_history(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let s = state.settings.read().clone();
+    if !s.spotlight.clipboard_history {
+        state.clipboard.lock().clear();
+        return; // the watcher notices and exits within a second
+    }
+    if CLIP_WATCHING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let on_change = {
+        let app = app.clone();
+        move || {
+            let Some(text) = win::clipboard::read_text_if_shareable() else { return };
+            if text.trim().is_empty() || text.len() > 100_000 {
+                return;
+            }
+            let state = app.state::<AppState>();
+            let limit = state.settings.read().spotlight.clipboard_limit as usize;
+            let mut list = state.clipboard.lock();
+            list.retain(|t| *t != text);
+            list.push_front(text);
+            list.truncate(limit);
+        }
+    };
+    let keep = {
+        let app = app.clone();
+        move || {
+            let state = app.state::<AppState>();
+            let on = state.settings.read().spotlight.clipboard_history && !state.quitting.load(Ordering::Relaxed);
+            if !on {
+                CLIP_WATCHING.store(false, Ordering::SeqCst);
+            }
+            on
+        }
+    };
+    win::clipboard::watch(on_change, keep);
 }

@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const SETTINGS_VERSION: u32 = 2;
+pub const SETTINGS_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -24,6 +24,10 @@ pub struct Settings {
     pub startup: Startup,
     pub extensions: ExtensionSettings,
     pub cursors: Cursors,
+    pub menubar: MenuBar,
+    pub launchpad: Launchpad,
+    pub notifications: Notifications,
+    pub stage: Stage,
 }
 
 impl Default for Settings {
@@ -42,6 +46,10 @@ impl Default for Settings {
             startup: Startup::default(),
             extensions: ExtensionSettings::default(),
             cursors: Cursors::default(),
+            menubar: MenuBar::default(),
+            launchpad: Launchpad::default(),
+            notifications: Notifications::default(),
+            stage: Stage::default(),
         }
     }
 }
@@ -90,6 +98,29 @@ pub struct Appearance {
     pub font_scale: f64,
     /// Name of the active built-in theme, or "custom".
     pub theme_preset: String,
+    /// The glass material every surface uses.
+    pub material: Material,
+    /// Optional tint mixed into the glass, `#rrggbb`; empty = neutral.
+    pub tint: String,
+    /// 0..1: how strongly the tint colors the glass.
+    pub tint_strength: f64,
+    /// 0..1: depth of the shadow under floating surfaces.
+    pub shadow: f64,
+    /// 0..1: brightness of the glass rim.
+    pub border: f64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Material {
+    /// Clear, refractive glass with bright rims (macOS Tahoe).
+    Liquid,
+    /// Frosted glass with grain (Windows acrylic).
+    Acrylic,
+    /// Soft, mostly opaque, tinted by the wallpaper (Windows Mica).
+    Mica,
+    /// Opaque surfaces, no transparency.
+    Solid,
 }
 
 impl Default for Appearance {
@@ -107,6 +138,11 @@ impl Default for Appearance {
             reduce_motion: false,
             font_scale: 1.0,
             theme_preset: "tahoe".into(),
+            material: Material::Liquid,
+            tint: String::new(),
+            tint_strength: 0.25,
+            shadow: 0.6,
+            border: 0.6,
         }
     }
 }
@@ -145,6 +181,28 @@ pub struct Island {
     pub show_system: bool,
     /// Order of the pages in the expanded island.
     pub modules: Vec<String>,
+    pub show_network: bool,
+    /// Microphone and camera in use (best-effort, see the docs).
+    pub show_privacy: bool,
+    pub show_focus: bool,
+    pub animation: IslandAnimation,
+    /// Background color override, `#rrggbb`; empty = style default.
+    pub color: String,
+    /// 0..1 background opacity (glass style).
+    pub opacity: f64,
+    /// Expanded width in px.
+    pub expanded_width: f64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum IslandAnimation {
+    /// Springy morph with a little overshoot.
+    Spring,
+    /// Smooth ease, no overshoot.
+    Smooth,
+    /// Quick and crisp.
+    Snappy,
 }
 
 impl Default for Island {
@@ -171,6 +229,13 @@ impl Default for Island {
                 "system".into(),
                 "battery".into(),
             ],
+            show_network: true,
+            show_privacy: true,
+            show_focus: true,
+            animation: IslandAnimation::Spring,
+            color: String::new(),
+            opacity: 0.85,
+            expanded_width: 380.0,
         }
     }
 }
@@ -217,8 +282,14 @@ pub enum DockItemKind {
     },
     Separator,
     Trash,
-    /// Opens Spotlight (the "Launchpad" slot).
+    /// Opens Spotlight.
     Launcher,
+    /// Opens Launchpad.
+    Launchpad,
+    /// A folder shown as a fan/grid of its newest files when clicked.
+    Stack {
+        path: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -256,6 +327,22 @@ pub struct Dock {
     pub margin: f64,
     /// Hide the Windows taskbar while the dock runs (restored on exit).
     pub hide_taskbar: bool,
+    /// Show recently closed apps after the running ones.
+    pub show_recent: bool,
+    pub recent_count: u32,
+    /// Folder of PNG icons named after apps (e.g. `chrome.png`), or empty.
+    pub icon_pack: String,
+    /// Magnification curve width in icons.
+    pub magnify_range: f64,
+    /// Saved Dock layouts (items only).
+    pub profiles: Vec<DockProfile>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DockProfile {
+    pub name: String,
+    pub items: Vec<DockItem>,
 }
 
 pub fn default_dock_items() -> Vec<DockItem> {
@@ -269,6 +356,12 @@ pub fn default_dock_items() -> Vec<DockItem> {
         custom_icon: None,
     };
     vec![
+        DockItem {
+            id: "launchpad".into(),
+            label: "Launchpad".into(),
+            kind: DockItemKind::Launchpad,
+            custom_icon: None,
+        },
         DockItem {
             id: "launcher".into(),
             label: "Spotlight".into(),
@@ -289,7 +382,7 @@ pub fn default_dock_items() -> Vec<DockItem> {
         DockItem {
             id: "downloads".into(),
             label: "Downloads".into(),
-            kind: DockItemKind::Folder {
+            kind: DockItemKind::Stack {
                 path: "%USERPROFILE%\\Downloads".into(),
             },
             custom_icon: None,
@@ -323,6 +416,11 @@ impl Default for Dock {
             labels: true,
             margin: 8.0,
             hide_taskbar: true,
+            show_recent: false,
+            recent_count: 3,
+            icon_pack: String::new(),
+            magnify_range: 2.5,
+            profiles: Vec::new(),
         }
     }
 }
@@ -353,6 +451,17 @@ pub struct Widgets {
     pub locked: bool,
     pub snap_to_grid: bool,
     pub items: Vec<WidgetInstance>,
+    /// Saved widget layouts.
+    pub profiles: Vec<WidgetProfile>,
+    /// 0..1 glass opacity of widget cards (separate from panels).
+    pub opacity: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetProfile {
+    pub name: String,
+    pub items: Vec<WidgetInstance>,
 }
 
 pub fn default_widgets() -> Vec<WidgetInstance> {
@@ -382,6 +491,8 @@ impl Default for Widgets {
             locked: false,
             snap_to_grid: true,
             items: default_widgets(),
+            profiles: Vec::new(),
+            opacity: 0.34,
         }
     }
 }
@@ -478,6 +589,13 @@ pub struct Spotlight {
     pub web_search_url: String,
     pub max_results: u32,
     pub commands: Vec<CustomCommand>,
+    pub unit_conversion: bool,
+    /// Keep a history of copied text (off by default; never stores content
+    /// that password managers mark as sensitive, never written to disk).
+    pub clipboard_history: bool,
+    pub clipboard_limit: u32,
+    pub recent_files: bool,
+    pub system_commands: bool,
 }
 
 impl Default for Spotlight {
@@ -496,6 +614,11 @@ impl Default for Spotlight {
             calculator: true,
             web_search_url: "https://duckduckgo.com/?q={query}".into(),
             max_results: 9,
+            unit_conversion: true,
+            clipboard_history: false,
+            clipboard_limit: 40,
+            recent_files: true,
+            system_commands: true,
             commands: vec![CustomCommand {
                 keyword: "gh".into(),
                 title: "Search GitHub".into(),
@@ -590,6 +713,183 @@ pub struct Cursors {
     pub original: Option<std::collections::BTreeMap<String, String>>,
 }
 
+// ------------------------------------------------------------------ menu bar
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MenuBar {
+    pub enabled: bool,
+    /// -1 = the island's monitor.
+    pub monitor: i32,
+    /// Height in px.
+    pub height: f64,
+    /// Reserve the strip like the taskbar does, so maximized windows stop
+    /// below it.
+    pub reserve_space: bool,
+    pub show_app_name: bool,
+    pub show_battery: bool,
+    pub show_wifi: bool,
+    pub show_bluetooth: bool,
+    pub show_volume: bool,
+    pub show_cpu: bool,
+    pub show_date: bool,
+    pub show_seconds: bool,
+    pub clock_24h: bool,
+    /// 0..1 background opacity.
+    pub opacity: f64,
+}
+
+impl Default for MenuBar {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            monitor: -1,
+            height: 30.0,
+            reserve_space: true,
+            show_app_name: true,
+            show_battery: true,
+            show_wifi: true,
+            show_bluetooth: false,
+            show_volume: true,
+            show_cpu: false,
+            show_date: true,
+            show_seconds: false,
+            clock_24h: true,
+            opacity: 0.35,
+        }
+    }
+}
+
+// ----------------------------------------------------------------- launchpad
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchFolder {
+    pub id: String,
+    pub name: String,
+    /// App ids (from the app index) in this folder.
+    pub apps: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Launchpad {
+    pub enabled: bool,
+    pub hotkey: String,
+    pub icon_size: f64,
+    pub columns: u32,
+    /// App ids and folder ids in the user's order; apps not listed follow
+    /// alphabetically.
+    pub order: Vec<String>,
+    pub folders: Vec<LaunchFolder>,
+    /// Hidden app ids.
+    pub hidden: Vec<String>,
+    /// Group the grid by category instead of the custom order.
+    pub by_category: bool,
+}
+
+impl Default for Launchpad {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            hotkey: "Alt+Shift+L".into(),
+            icon_size: 72.0,
+            columns: 7,
+            order: Vec::new(),
+            folders: Vec::new(),
+            hidden: Vec::new(),
+            by_category: false,
+        }
+    }
+}
+
+// ------------------------------------------------------- notification center
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Notifications {
+    pub enabled: bool,
+    pub hotkey: String,
+    /// How many entries the history keeps.
+    pub history_limit: u32,
+    pub group_by_source: bool,
+    pub show_calendar: bool,
+    pub show_weather: bool,
+    pub show_media: bool,
+    /// Kinds of activity that are not recorded (e.g. `volume`).
+    pub muted: Vec<String>,
+}
+
+impl Default for Notifications {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            hotkey: "Alt+Shift+N".into(),
+            history_limit: 100,
+            group_by_source: true,
+            show_calendar: true,
+            show_weather: true,
+            show_media: true,
+            muted: vec!["volume".into(), "brightness".into()],
+        }
+    }
+}
+
+// ------------------------------------------------------------- stage manager
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedWindow {
+    /// Executable file name, e.g. `chrome.exe`.
+    pub exe: String,
+    /// Part of the window title used to tell windows of one app apart.
+    #[serde(default)]
+    pub title: String,
+    /// Fractions of the work area (0..1), so layouts survive resolution changes.
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    #[serde(default)]
+    pub maximized: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowGroup {
+    pub id: String,
+    pub name: String,
+    pub windows: Vec<SavedWindow>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Stage {
+    pub enabled: bool,
+    /// Opens the Stage Manager overview.
+    pub hotkey: String,
+    /// Ctrl+Alt+arrows and friends snap the active window.
+    pub snap_hotkeys: bool,
+    /// Gap between snapped windows, px.
+    pub gap: f64,
+    pub groups: Vec<WindowGroup>,
+    /// Minimize other windows when switching to a group.
+    pub minimize_others: bool,
+}
+
+impl Default for Stage {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            hotkey: "Alt+Shift+S".into(),
+            snap_hotkeys: true,
+            gap: 8.0,
+            groups: Vec::new(),
+            minimize_others: true,
+        }
+    }
+}
+
 // ------------------------------------------------------------- validation
 
 fn clamp(v: &mut f64, lo: f64, hi: f64, default: f64) {
@@ -670,6 +970,36 @@ impl Settings {
         if self.version < 2 {
             self.dock.hide_taskbar = true;
         }
+        clamp(&mut self.appearance.tint_strength, 0.0, 1.0, 0.25);
+        clamp(&mut self.appearance.shadow, 0.0, 1.0, 0.6);
+        clamp(&mut self.appearance.border, 0.0, 1.0, 0.6);
+        if !self.appearance.tint.is_empty() && !valid_hex(&self.appearance.tint) {
+            self.appearance.tint.clear();
+        }
+        clamp(&mut self.island.opacity, 0.2, 1.0, 0.85);
+        clamp(&mut self.island.expanded_width, 300.0, 560.0, 380.0);
+        if !self.island.color.is_empty() && !valid_hex(&self.island.color) {
+            self.island.color.clear();
+        }
+        clamp(&mut self.dock.magnify_range, 1.0, 5.0, 2.5);
+        self.dock.recent_count = self.dock.recent_count.min(8);
+        clamp(&mut self.widgets.opacity, 0.0, 1.0, 0.34);
+        clamp(&mut self.menubar.height, 24.0, 44.0, 30.0);
+        clamp(&mut self.menubar.opacity, 0.0, 1.0, 0.35);
+        clamp(&mut self.launchpad.icon_size, 48.0, 112.0, 72.0);
+        self.launchpad.columns = self.launchpad.columns.clamp(4, 10);
+        self.notifications.history_limit = self.notifications.history_limit.clamp(10, 500);
+        self.spotlight.clipboard_limit = self.spotlight.clipboard_limit.clamp(5, 200);
+        clamp(&mut self.stage.gap, 0.0, 40.0, 8.0);
+        // Version 3: the Dock gains a Launchpad button and a Downloads stack.
+        if self.version < 3 {
+            if !self.dock.items.iter().any(|i| i.kind == DockItemKind::Launchpad) {
+                self.dock.items.insert(
+                    0,
+                    DockItem { id: "launchpad".into(), label: "Launchpad".into(), kind: DockItemKind::Launchpad, custom_icon: None },
+                );
+            }
+        }
         self.version = SETTINGS_VERSION;
         usize::from(before != *self)
     }
@@ -733,7 +1063,8 @@ mod tests {
 
     #[test]
     fn dock_item_json_shape() {
-        let item = &default_dock_items()[1];
+        let items = default_dock_items();
+        let item = items.iter().find(|i| i.id == "explorer").unwrap();
         let v = serde_json::to_value(item).unwrap();
         assert_eq!(v["type"], "app");
         assert_eq!(v["target"], "C:\\Windows\\explorer.exe");

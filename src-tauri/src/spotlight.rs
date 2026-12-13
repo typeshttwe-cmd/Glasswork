@@ -4,7 +4,7 @@
 
 use crate::extensions_rt;
 use crate::state::AppState;
-use glasswork_core::{calc, duration, extensions, fuzzy, Settings};
+use glasswork_core::{calc, duration, extensions, fuzzy, units, Settings};
 use glasswork_win as win;
 use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
@@ -217,8 +217,55 @@ pub fn search(app: &AppHandle, query: &str) -> Vec<Item> {
     let q = query.trim();
     let mut items: Vec<Item> = Vec::new();
     if q.is_empty() {
-        LAST.lock().clear();
+        // With nothing typed: recently opened files, so Spotlight is useful
+        // before the first key.
+        if s.spotlight.recent_files {
+            items = recent_files(6);
+        }
+        *LAST.lock() = items.clone();
         return items;
+    }
+
+    // Clipboard history: "clip" lists it, "clip foo" filters it.
+    let lower_q = q.to_lowercase();
+    if s.spotlight.clipboard_history && (lower_q == "clip" || lower_q.starts_with("clip ")) {
+        let filter = lower_q.strip_prefix("clip").unwrap_or("").trim().to_string();
+        for (i, text) in state.clipboard.lock().iter().enumerate() {
+            if !filter.is_empty() && !text.to_lowercase().contains(&filter) {
+                continue;
+            }
+            let one_line: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            items.push(Item {
+                kind: "clipboard".into(),
+                title: one_line.chars().take(90).collect(),
+                subtitle: format!("Clipboard  ·  {} characters  ·  Enter copies", text.chars().count()),
+                icon: "glyph:clipboard".into(),
+                action: Action::Copy { text: text.clone() },
+                reveal: None,
+                confirm: false,
+                score: 3000 - i as i32,
+            });
+        }
+        items.truncate(s.spotlight.max_results as usize);
+        *LAST.lock() = items.clone();
+        return items;
+    }
+
+    // Unit conversion.
+    if s.spotlight.unit_conversion {
+        if let Some(c) = units::convert(q) {
+            let value = units::format_value(c.value);
+            items.push(Item {
+                kind: "calc".into(),
+                title: format!("= {value} {}", c.unit),
+                subtitle: format!("{}  ·  Enter copies the number", c.text),
+                icon: "glyph:calc".into(),
+                action: Action::Copy { text: value },
+                reveal: None,
+                confirm: false,
+                score: 1950,
+            });
+        }
     }
 
     // Commands: settings + enabled extensions.
@@ -346,6 +393,16 @@ pub fn search(app: &AppHandle, query: &str) -> Vec<Item> {
         }
     }
 
+    // Recently opened files.
+    if s.spotlight.recent_files && q.chars().count() >= 2 {
+        for mut it in recent_files(40) {
+            if let Some(sc) = fuzzy::score(q, &it.title).filter(|sc| *sc >= 500) {
+                it.score = sc - 300;
+                items.push(it);
+            }
+        }
+    }
+
     // Files.
     if s.spotlight.search_files && q.chars().count() >= 2 {
         refresh_files(&s, false);
@@ -395,6 +452,36 @@ pub fn search(app: &AppHandle, query: &str) -> Vec<Item> {
     });
     *LAST.lock() = items.clone();
     items
+}
+
+/// The newest entries of the Windows Recent folder (shortcuts Explorer and
+/// the file dialogs create when a file is opened).
+fn recent_files(limit: usize) -> Vec<Item> {
+    let dir = PathBuf::from(win::expand_env("%APPDATA%\\Microsoft\\Windows\\Recent"));
+    let Ok(rd) = std::fs::read_dir(&dir) else { return Vec::new() };
+    let mut v: Vec<(std::time::SystemTime, PathBuf)> = rd
+        .flatten()
+        .filter(|e| e.path().extension().map(|x| x.eq_ignore_ascii_case("lnk")).unwrap_or(false))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    v.sort_by(|a, b| b.0.cmp(&a.0));
+    v.into_iter()
+        .take(limit)
+        .map(|(_, p)| {
+            let ps = p.to_string_lossy().to_string();
+            let name = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            Item {
+                kind: "recent".into(),
+                title: name,
+                subtitle: "Recently opened".into(),
+                icon: ps.clone(),
+                action: Action::Open { target: ps, args: String::new() },
+                reveal: None,
+                confirm: false,
+                score: 0,
+            }
+        })
+        .collect()
 }
 
 /// Runs result `index` of the last search. `alt` reveals files in

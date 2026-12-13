@@ -4,41 +4,35 @@
 //! loop that makes transparent parts of overlays click-through.
 
 use crate::state::{AppState, Rect};
+pub use crate::winmgr::{hwnd, set_visible, GEOM, OVERLAYS};
+use crate::winmgr::place;
 use glasswork_core::settings::{BlurLevel, DockPosition, ThemeMode};
 use glasswork_core::Settings;
 use glasswork_win::glass::{self, Backdrop};
 use parking_lot::Mutex;
-use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
-use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-
-pub const OVERLAYS: [&str; 3] = ["island", "dock", "widgets"];
 
 /// Island window size in CSS px (room for the largest expanded state).
 const ISLAND_W: f64 = 600.0;
 const ISLAND_H: f64 = 280.0;
 
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Geom {
-    pub x: i32,
-    pub y: i32,
-    pub w: i32,
-    pub h: i32,
-    pub scale: f64,
-    pub visible: bool,
-}
-
-pub static GEOM: LazyLock<Mutex<HashMap<String, Geom>>> = LazyLock::new(Default::default);
 /// The last rectangle and radius the Dock page reported for its plate, so
 /// the plate can be put back when the Dock reappears without a round trip
 /// through the page.
-static LAST_PLATE: LazyLock<Mutex<Option<(Rect, f64)>>> = LazyLock::new(Default::default);
+/// The menu bar window while it holds an AppBar reservation (0 = none).
+static MENUBAR_APPBAR: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
-pub fn hwnd(w: &WebviewWindow) -> Option<isize> {
-    w.hwnd().ok().map(|h| h.0 as isize)
+/// Gives back the menu bar's reserved strip, if it holds one.
+pub fn release_menubar() {
+    let h = MENUBAR_APPBAR.swap(0, Ordering::Relaxed);
+    if h != 0 {
+        glasswork_win::appbar::release(h);
+    }
 }
+
+static LAST_PLATE: LazyLock<Mutex<Option<(Rect, f64)>>> = LazyLock::new(Default::default);
 
 /// Same args for every webview: they share one WebView2 environment, which
 /// requires identical arguments.
@@ -104,16 +98,22 @@ pub fn dock_tint(s: &Settings) -> u32 {
     glass::tint(c, a)
 }
 
+/// Glass for panels (Spotlight, Control Center, Launchpad, Notification
+/// Center, dashboard). The page paints the tint itself (a DWM tint does not
+/// render under a WebView2 page); Windows only adds the blur behind it, using
+/// the system acrylic backdrop, which does render under WebView2.
 pub fn apply_panel_glass(w: &WebviewWindow, s: &Settings) {
+    use tauri::window::{Effect, EffectsBuilder};
+    let blur = backdrop_for(s) != Backdrop::Tint;
+    if blur {
+        let _ = w.set_effects(EffectsBuilder::new().effect(Effect::Acrylic).build());
+    } else {
+        let _ = w.set_effects(None);
+    }
     if let Some(h) = hwnd(w) {
-        // The page paints the tint itself; Windows adds only the blur behind.
-        let b = match backdrop_for(s) {
-            Backdrop::Tint => Backdrop::None,
-            other => other,
-        };
-        let _ = glass::set_backdrop(h, b, panel_tint(s) & 0x00FF_FFFF);
         glass::set_rounded(h, true);
     }
+    let _ = panel_tint;
 }
 
 /// Picks a monitor: index into the list, or primary for -1 / missing.
@@ -150,6 +150,10 @@ pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
             "dashboard" => "Glasswork",
             "spotlight" => "Spotlight",
             "control" => "Control Center",
+            "notifications" => "Notification Center",
+            "launchpad" => "Launchpad",
+            "stage" => "Stage Manager",
+            "menubar" => "Menu Bar",
             other => other,
         })
         .visible(false)
@@ -167,7 +171,9 @@ pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
         "dock" => b.always_on_top(true).skip_taskbar(true).focusable(false),
         "widgets" => b.always_on_bottom(true).skip_taskbar(true),
         "spotlight" => b.always_on_top(true).skip_taskbar(true).disable_drag_drop_handler(),
-        "control" => b.always_on_top(true).skip_taskbar(true).disable_drag_drop_handler(),
+        "control" | "notifications" => b.always_on_top(true).skip_taskbar(true).disable_drag_drop_handler(),
+        "launchpad" | "stage" => b.always_on_top(true).skip_taskbar(true).disable_drag_drop_handler(),
+        "menubar" => b.always_on_top(true).skip_taskbar(true).focusable(false).disable_drag_drop_handler(),
         "wallpaper" => b.skip_taskbar(true).focusable(false).disable_drag_drop_handler(),
         "dashboard" => b
             .resizable(true)
@@ -186,20 +192,10 @@ pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
     };
     if let Some(h) = hwnd(&w) {
         match label {
-            "island" | "dock" | "widgets" | "wallpaper" => {
-                glass::set_tool_window(h);
-                glass::set_rounded(h, false);
-                if label != "widgets" {
-                    glass::set_no_activate(h, true);
-                }
-                // Everything starts click-through; the hit-test thread enables input
-                // only while the cursor is over a reported region. (Not Tauri's
-                // set_ignore_cursor_events: it rewrites the whole window style from
-                // its own record, undoing the tool-window style and hiding windows
-                // it did not show itself.)
-                glass::set_click_through(h, true);
-            }
-            "spotlight" | "control" => {
+            // Overlays: click-through until the pointer is over a region
+            // their page reported; owned by the window manager from here on.
+            "island" | "dock" | "widgets" | "menubar" | "wallpaper" => crate::winmgr::adopt(&w, label),
+            "spotlight" | "control" | "notifications" | "launchpad" | "stage" => {
                 glass::set_tool_window(h);
                 apply_panel_glass(&w, &s);
             }
@@ -213,69 +209,6 @@ pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
         let _ = w.set_shadow(true);
     }
     Some(w)
-}
-
-fn place(w: &WebviewWindow, label: &str, x: i32, y: i32, width: i32, height: i32, scale: f64) {
-    let _ = w.set_position(PhysicalPosition::new(x, y));
-    let _ = w.set_size(PhysicalSize::new(width.max(1) as u32, height.max(1) as u32));
-    let mut geom = GEOM.lock();
-    // Visibility is tracked by set_visible only.
-    let visible = geom.get(label).map(|g| g.visible).unwrap_or(false);
-    geom.insert(
-        label.into(),
-        Geom {
-            x,
-            y,
-            w: width,
-            h: height,
-            scale,
-            visible,
-        },
-    );
-}
-
-pub fn set_visible(app: &AppHandle, label: &str, visible: bool) {
-    if let Some(w) = app.get_webview_window(label) {
-        if visible {
-            // Overlays never take focus from the app in use.
-            match hwnd(&w) {
-                Some(h) => {
-                    glass::show_no_activate(h);
-                    if label == "widgets" {
-                        glass::send_to_bottom(h);
-                    }
-                }
-                None => {
-                    let _ = w.show();
-                }
-            }
-        } else {
-            // Hide the same direct way as showing: a queued hide could land
-            // after a later show and leave the overlay stuck hidden.
-            match hwnd(&w) {
-                Some(h) => glass::hide_now(h),
-                None => {
-                    let _ = w.hide();
-                }
-            }
-        }
-    }
-    if let Some(g) = GEOM.lock().get_mut(label) {
-        g.visible = visible;
-    }
-    // Hidden pages pause their animations and timers.
-    let _ = app.emit_to(label, "overlay-visible", visible);
-    if label == "dock" {
-        if !visible {
-            hide_plate(app);
-        } else {
-            let last = *LAST_PLATE.lock();
-            if let Some((r, radius)) = last {
-                place_dock_plate(app, Some(r), radius);
-            }
-            let _ = app.emit_to("dock", "relayout", ());
-        }
-    }
 }
 
 /// Thickness of the dock window across its edge, in CSS px.
@@ -301,6 +234,35 @@ pub fn layout(app: &AppHandle) {
     };
     // The fullscreen guard shows it again once the fullscreen app ends.
     let defer = |label: &str| set_visible(app, label, false);
+
+    // Menu bar: across the top of the island's monitor (or its own).
+    if s.menubar.enabled {
+        let mon = if s.menubar.monitor >= 0 { s.menubar.monitor } else { s.island.monitor };
+        if let (Some(w), Some(m)) = (ensure(app, "menubar"), monitor(app, mon)) {
+            let sc = m.scale_factor();
+            let (mx, my) = (m.position().x, m.position().y);
+            let mw = m.size().width as i32;
+            let h = (s.menubar.height * sc).round() as i32;
+            let mut rect = (mx, my, mx + mw, my + h);
+            if let Some(hw) = hwnd(&w) {
+                if s.menubar.reserve_space {
+                    rect = glasswork_win::appbar::reserve_top(hw, (mx, my, mx + mw, my + m.size().height as i32), h);
+                    MENUBAR_APPBAR.store(hw, Ordering::Relaxed);
+                } else {
+                    release_menubar();
+                }
+            }
+            place(&w, "menubar", rect.0, rect.1, rect.2 - rect.0, (rect.3 - rect.1).max(h), sc);
+            if covered(&m) {
+                defer("menubar");
+            } else {
+                set_visible(app, "menubar", true);
+            }
+        }
+    } else {
+        release_menubar();
+        set_visible(app, "menubar", false);
+    }
 
     // Island: top center.
     if s.island.enabled {
@@ -433,63 +395,6 @@ pub fn place_dock_plate(app: &AppHandle, r: Option<Rect>, radius: f64) {
     glass::place_plate(plate, dock, x, y, w, h, ((radius - 1.0) * sc).round() as i32, true);
 }
 
-// ------------------------------------------------------------- hit testing
-
-/// Runs for the life of the app: makes each overlay window accept the mouse
-/// only while the cursor is over one of its interactive regions.
-pub fn spawn_hit_test(app: AppHandle) {
-    std::thread::Builder::new()
-        .name("hit-test".into())
-        .spawn(move || {
-            let mut last_cursor = (i32::MIN, i32::MIN);
-            let mut inside: HashMap<&'static str, bool> = HashMap::new();
-            let mut idle = 0u32;
-            loop {
-                let state = app.state::<AppState>();
-                if state.quitting.load(Ordering::Relaxed) {
-                    break;
-                }
-                let cur = glass::cursor();
-                let moved = cur != last_cursor;
-                last_cursor = cur;
-                idle = if moved { 0 } else { idle.saturating_add(1) };
-                // Re-evaluate on movement, and every ~250 ms regardless (regions change).
-                if moved || idle % 15 == 0 {
-                    let buttons = glass::mouse_buttons_down();
-                    let geoms = GEOM.lock().clone();
-                    let regions = state.hit_regions.lock().clone();
-                    for label in OVERLAYS {
-                        let Some(g) = geoms.get(label) else { continue };
-                        let was = *inside.get(label).unwrap_or(&false);
-                        let mut hit = false;
-                        if g.visible && g.scale > 0.0 {
-                            let lx = (cur.0 - g.x) as f64 / g.scale;
-                            let ly = (cur.1 - g.y) as f64 / g.scale;
-                            if let Some(rs) = regions.get(label) {
-                                hit = rs.iter().any(|r| lx >= r.x && lx < r.x + r.w && ly >= r.y && ly < r.y + r.h);
-                            }
-                        }
-                        // Keep capture during a drag that started inside.
-                        if was && buttons && g.visible {
-                            hit = true;
-                        }
-                        if hit != was {
-                            inside.insert(label, hit);
-                            if let Some(w) = app.get_webview_window(label) {
-                                if let Some(h) = hwnd(&w) {
-                                    glass::set_click_through(h, !hit);
-                                }
-                                let _ = app.emit_to(label, "hover", hit);
-                            }
-                        }
-                    }
-                }
-                std::thread::sleep(Duration::from_millis(if idle > 120 { 50 } else { 16 }));
-            }
-        })
-        .ok();
-}
-
 // ------------------------------------------------------------------ panels
 
 /// Shows Spotlight centered near the top of the monitor under the cursor.
@@ -508,8 +413,7 @@ pub fn show_spotlight(app: &AppHandle) {
         let _ = w.set_size(PhysicalSize::new(width as u32, (68.0 * sc) as u32));
     }
     let _ = app.emit_to("spotlight", "spotlight-open", ());
-    let _ = w.show();
-    let _ = w.set_focus();
+    present_panel(&w);
 }
 
 /// Shows the Control Center in the top-right corner of the monitor under
@@ -538,8 +442,84 @@ pub fn show_control(app: &AppHandle) {
     }
     state.control_visible.store(true, Ordering::Relaxed);
     let _ = app.emit_to("control", "control-open", ());
+    present_panel(&w);
+}
+
+/// Shows a focused panel and brings it above every overlay.
+fn present_panel(w: &WebviewWindow) {
     let _ = w.show();
     let _ = w.set_focus();
+    if let Some(h) = hwnd(w) {
+        glass::raise_topmost(h);
+    }
+}
+
+/// Launchpad: covers the monitor under the pointer. Toggles.
+pub fn show_launchpad(app: &AppHandle) {
+    let Some(w) = ensure(app, "launchpad") else { return };
+    let state = app.state::<AppState>();
+    if w.is_visible().unwrap_or(false) {
+        hide_launchpad(app);
+        return;
+    }
+    if let Some(m) = cursor_monitor(app) {
+        if let Some(h) = hwnd(&w) {
+            glass::move_window(h, m.position().x, m.position().y, m.size().width as i32, m.size().height as i32);
+        }
+    }
+    state.launchpad_open.store(true, Ordering::Relaxed);
+    let _ = app.emit_to("launchpad", "launchpad-open", ());
+    present_panel(&w);
+}
+
+pub fn hide_launchpad(app: &AppHandle) {
+    app.state::<AppState>().launchpad_open.store(false, Ordering::Relaxed);
+    if let Some(w) = app.get_webview_window("launchpad") {
+        let _ = w.hide();
+    }
+}
+
+/// Notification Center: a tall panel on the right edge of the work area
+/// (below the menu bar). Toggles.
+pub fn show_notifications(app: &AppHandle) {
+    let Some(w) = ensure(app, "notifications") else { return };
+    if w.is_visible().unwrap_or(false) {
+        let _ = w.hide();
+        return;
+    }
+    if let Some(m) = cursor_monitor(app) {
+        let sc = m.scale_factor();
+        let wa = m.work_area();
+        let width = (380.0 * sc) as i32;
+        let gap = (10.0 * sc) as i32;
+        if let Some(h) = hwnd(&w) {
+            glass::move_window(
+                h,
+                wa.position.x + wa.size.width as i32 - width - gap,
+                wa.position.y + gap,
+                width,
+                wa.size.height as i32 - gap * 2,
+            );
+        }
+    }
+    let _ = app.emit_to("notifications", "notifications-open", ());
+    present_panel(&w);
+}
+
+/// Stage Manager overview: covers the monitor under the pointer. Toggles.
+pub fn show_stage(app: &AppHandle) {
+    let Some(w) = ensure(app, "stage") else { return };
+    if w.is_visible().unwrap_or(false) {
+        let _ = w.hide();
+        return;
+    }
+    if let Some(m) = cursor_monitor(app) {
+        if let Some(h) = hwnd(&w) {
+            glass::move_window(h, m.position().x, m.position().y, m.size().width as i32, m.size().height as i32);
+        }
+    }
+    let _ = app.emit_to("stage", "stage-open", ());
+    present_panel(&w);
 }
 
 pub fn show_dashboard(app: &AppHandle, section: Option<&str>) {
@@ -586,4 +566,19 @@ pub fn repair_plate(app: &AppHandle) {
             place_dock_plate(app, Some(r), radius);
         }
     }
+}
+
+/// Called by the window manager when the Dock is shown or hidden: the
+/// plate follows, from its last known rectangle (no round trip through the
+/// page), and the page is asked to re-report it.
+pub fn dock_visibility_changed(app: &AppHandle, visible: bool) {
+    if !visible {
+        hide_plate(app);
+        return;
+    }
+    let last = *LAST_PLATE.lock();
+    if let Some((r, radius)) = last {
+        place_dock_plate(app, Some(r), radius);
+    }
+    let _ = app.emit_to("dock", "relayout", ());
 }

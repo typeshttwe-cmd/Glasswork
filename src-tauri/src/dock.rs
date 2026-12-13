@@ -46,7 +46,7 @@ fn window_json(w: &win::winlist::AppWindow) -> Value {
     json!({"hwnd": w.hwnd, "title": w.title, "minimized": w.minimized, "foreground": w.foreground})
 }
 
-fn pretty_exe_name(exe: &str) -> String {
+pub fn pretty_exe_name(exe: &str) -> String {
     let stem = std::path::Path::new(exe)
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
@@ -161,6 +161,12 @@ pub fn click(app: &AppHandle, item: &DockItem) -> Result<&'static str, String> {
             crate::overlay::show_spotlight(app);
             Ok("opened")
         }
+        DockItemKind::Launchpad => {
+            crate::overlay::show_launchpad(app);
+            Ok("opened")
+        }
+        // The Dock page opens the stack itself (dock_stack lists the files).
+        DockItemKind::Stack { .. } => Ok("stack"),
         DockItemKind::Separator => Ok("opened"),
     };
     app.state::<AppState>().poke_windows.store(true, Ordering::Relaxed);

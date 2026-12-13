@@ -7,10 +7,13 @@ mod dock;
 mod downloads;
 mod extensions_rt;
 mod logger;
+mod notices;
 mod overlay;
+mod winmgr;
 mod protocol;
 mod services;
 mod spotlight;
+mod stage;
 mod state;
 mod weather;
 
@@ -90,16 +93,34 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
 fn on_shortcut(app: &AppHandle, shortcut: &Shortcut) {
     let s = app.state::<AppState>().settings.read().clone();
-    let parse = |t: &str| t.parse::<Shortcut>().ok();
-    if parse(&s.spotlight.hotkey).as_ref() == Some(shortcut) {
-        overlay::show_spotlight(app);
-    } else if parse(&s.control_center.hotkey).as_ref() == Some(shortcut) {
-        overlay::show_control(app);
+    let hit = apply::hotkey_table(&s)
+        .into_iter()
+        .find(|(keys, _, _)| keys.parse::<Shortcut>().ok().as_ref() == Some(shortcut));
+    match hit.map(|(_, action, _)| action) {
+        Some(apply::Hotkey::Spotlight) => overlay::show_spotlight(app),
+        Some(apply::Hotkey::Control) => overlay::show_control(app),
+        Some(apply::Hotkey::Launchpad) => overlay::show_launchpad(app),
+        Some(apply::Hotkey::Notifications) => overlay::show_notifications(app),
+        Some(apply::Hotkey::Stage) => overlay::show_stage(app),
+        Some(apply::Hotkey::Snap(snap)) => {
+            let gap = s.stage.gap;
+            std::thread::spawn(move || stage::snap_foreground(snap, gap));
+        }
+        None => {}
     }
 }
 
 fn main() {
     let (data_dir, cache_dir) = data_dirs();
+    // The crash watchdog is this same program started with --watchdog <pid>;
+    // it never starts Tauri (and so never meets the single-instance check).
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--watchdog") {
+        if let Some(pid) = args.get(i + 1).and_then(|p| p.parse::<u32>().ok()) {
+            winmgr::run_watchdog(pid, &data_dir);
+        }
+        return;
+    }
     let store = Store::new(&data_dir).expect("cannot create the Glasswork data folder");
     let _ = std::fs::create_dir_all(&cache_dir);
     logger::init(&cache_dir);
@@ -126,8 +147,13 @@ fn main() {
         control_visible: AtomicBool::new(false),
         dock_plate: Mutex::new(None),
         quitting: AtomicBool::new(false),
+        launchpad_open: AtomicBool::new(false),
         poke_windows: AtomicBool::new(false),
         last_activity: Mutex::new(None),
+        notices: Mutex::new(Default::default()),
+        notice_seq: std::sync::atomic::AtomicU64::new(1),
+        focus: AtomicBool::new(false),
+        clipboard: Mutex::new(Default::default()),
     };
     let recovered = loaded.recovered_from.is_some() || loaded.source == LoadSource::Backup;
 
@@ -220,6 +246,22 @@ fn main() {
             commands::extension_toggle,
             commands::open_data_folder,
             commands::last_activity,
+            commands::stage_overview,
+            commands::stage_save_group,
+            commands::stage_apply_group,
+            commands::stage_delete_group,
+            commands::stage_snap,
+            commands::stage_focus,
+            commands::dock_stack,
+            commands::notices_list,
+            commands::notices_dismiss,
+            commands::focus_set,
+            commands::focus_get,
+            commands::launchpad_hide,
+            commands::launchpad_save,
+            commands::launch_app,
+            commands::clipboard_list,
+            commands::clipboard_clear,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -253,8 +295,11 @@ fn main() {
             extensions_rt::write_example(&extensions_rt::dir(&handle));
             build_tray(&handle)?;
             overlay::layout(&handle);
-            overlay::spawn_hit_test(handle.clone());
+            winmgr::spawn_hit_test(handle.clone());
+            // Puts the taskbar back if this process dies without cleaning up.
+            winmgr::spawn_watchdog();
             services::spawn(handle.clone());
+            services::sync_clipboard_history(&handle);
 
             // Index apps and files in the background.
             let h2 = handle.clone();
@@ -310,7 +355,12 @@ fn main() {
         .on_window_event(|window, event| {
             let label = window.label().to_string();
             match event {
-                WindowEvent::Focused(false) if label == "spotlight" || label == "control" => {
+                WindowEvent::Focused(false)
+                    if matches!(label.as_str(), "spotlight" | "control" | "notifications" | "launchpad" | "stage") =>
+                {
+                    if label == "launchpad" {
+                        overlay::hide_launchpad(window.app_handle());
+                    }
                     let _ = window.hide();
                     if label == "control" {
                         window.app_handle().state::<AppState>().control_visible.store(false, Ordering::Relaxed);

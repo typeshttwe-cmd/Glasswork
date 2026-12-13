@@ -298,3 +298,66 @@ pub fn set_click_through(hwnd: isize, on: bool) {
         set_ex_style(hwnd, s);
     }
 }
+
+/// Puts a window at the top of the always-on-top band without activating it.
+pub fn raise_topmost(hwnd: isize) {
+    unsafe {
+        let _ = SetWindowPos(
+            HWND(hwnd as *mut _),
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+        );
+    }
+}
+
+/// True if the window is in the always-on-top band.
+pub fn is_topmost(hwnd: isize) -> bool {
+    ex_style(hwnd) & WS_EX_TOPMOST.0 != 0
+}
+
+/// Overlay style the manager expects: a tool window (not in Alt+Tab or the
+/// taskbar) and, when `no_activate`, never activated by clicks. Returns true
+/// if anything had to be repaired.
+pub fn ensure_overlay_style(hwnd: isize, no_activate: bool) -> bool {
+    let s = ex_style(hwnd);
+    let mut n = (s | WS_EX_TOOLWINDOW.0) & !WS_EX_APPWINDOW.0;
+    if no_activate {
+        n |= WS_EX_NOACTIVATE.0;
+    }
+    if n != s {
+        set_ex_style(hwnd, n);
+        true
+    } else {
+        false
+    }
+}
+
+/// Moves and sizes a window in physical pixels, without activating it or
+/// changing its z-order.
+pub fn move_window(hwnd: isize, x: i32, y: i32, w: i32, h: i32) {
+    unsafe {
+        let _ = SetWindowPos(
+            HWND(hwnd as *mut _),
+            None,
+            x,
+            y,
+            w.max(1),
+            h.max(1),
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+        );
+    }
+}
+
+/// The DPI scale (1.0 = 96 DPI) of the monitor a window is on.
+pub fn dpi_scale_of(hwnd: isize) -> f64 {
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(HWND(hwnd as *mut _)) };
+    if dpi == 0 {
+        1.0
+    } else {
+        dpi as f64 / 96.0
+    }
+}

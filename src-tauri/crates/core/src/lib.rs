@@ -11,5 +11,6 @@ pub mod fuzzy;
 pub mod settings;
 pub mod store;
 pub mod themes;
+pub mod units;
 
 pub use settings::Settings;

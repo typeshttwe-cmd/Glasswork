@@ -82,9 +82,18 @@ pub struct AppState {
     pub control_visible: AtomicBool,
     pub dock_plate: Mutex<Option<isize>>,
     pub quitting: AtomicBool,
+    /// Launchpad is on screen (the Dock and menu bar step aside).
+    pub launchpad_open: AtomicBool,
     /// Set by commands that want the services loop to refresh now.
     pub poke_windows: AtomicBool,
     pub last_activity: Mutex<Option<serde_json::Value>>,
+    /// Notification Center history, newest first.
+    pub notices: Mutex<std::collections::VecDeque<serde_json::Value>>,
+    pub notice_seq: std::sync::atomic::AtomicU64,
+    /// Glasswork Focus: the island stays quiet.
+    pub focus: AtomicBool,
+    /// Recent clipboard text (only when the user turned history on).
+    pub clipboard: Mutex<std::collections::VecDeque<String>>,
 }
 
 impl AppState {

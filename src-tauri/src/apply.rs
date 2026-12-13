@@ -16,7 +16,7 @@ use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
 fn geometry_key(s: &Settings) -> String {
     format!(
-        "{}{}|{}{}{:?}{}{}{}{}|{}{}",
+        "{}{}|{}{}{:?}{}{}{}{}|{}{}|{}{}{}{}",
         s.island.enabled,
         s.island.monitor,
         s.dock.enabled,
@@ -27,7 +27,11 @@ fn geometry_key(s: &Settings) -> String {
         s.dock.magnify_scale,
         s.dock.margin,
         s.widgets.enabled,
-        s.widgets.monitor
+        s.widgets.monitor,
+        s.menubar.enabled,
+        s.menubar.monitor,
+        s.menubar.height,
+        s.menubar.reserve_space
     )
 }
 
@@ -55,11 +59,10 @@ pub fn apply(app: &AppHandle, mut new: Settings) -> Result<Settings, String> {
     if let Err(e) = sync_windows_side(app, &old, &new) {
         errors.push(e);
     }
-    if old.spotlight.hotkey != new.spotlight.hotkey
-        || old.control_center.hotkey != new.control_center.hotkey
-        || old.spotlight.enabled != new.spotlight.enabled
-        || old.control_center.enabled != new.control_center.enabled
-    {
+    if old.spotlight.clipboard_history != new.spotlight.clipboard_history {
+        crate::services::sync_clipboard_history(app);
+    }
+    if hotkey_table(&old) != hotkey_table(&new) {
         if let Err(e) = register_hotkeys(app) {
             errors.push(e);
         }
@@ -240,25 +243,74 @@ pub fn stop_animated(app: &AppHandle) {
 }
 
 /// (Re)registers the global shortcuts from settings.
+/// What a global shortcut does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hotkey {
+    Spotlight,
+    Control,
+    Launchpad,
+    Notifications,
+    Stage,
+    Snap(crate::stage::Snap),
+}
+
+/// Every global shortcut the settings ask for, with what it does. Both
+/// registration and dispatch read this one table.
+pub fn hotkey_table(s: &Settings) -> Vec<(String, Hotkey, &'static str)> {
+    use crate::stage::Snap;
+    let mut v = Vec::new();
+    if s.spotlight.enabled {
+        v.push((s.spotlight.hotkey.clone(), Hotkey::Spotlight, "Spotlight"));
+    }
+    if s.control_center.enabled {
+        v.push((s.control_center.hotkey.clone(), Hotkey::Control, "Control Center"));
+    }
+    if s.launchpad.enabled {
+        v.push((s.launchpad.hotkey.clone(), Hotkey::Launchpad, "Launchpad"));
+    }
+    if s.notifications.enabled {
+        v.push((s.notifications.hotkey.clone(), Hotkey::Notifications, "Notification Center"));
+    }
+    if s.stage.enabled {
+        v.push((s.stage.hotkey.clone(), Hotkey::Stage, "Stage Manager"));
+        if s.stage.snap_hotkeys {
+            for (k, snap) in [
+                ("Ctrl+Alt+Left", Snap::Left),
+                ("Ctrl+Alt+Right", Snap::Right),
+                ("Ctrl+Alt+Up", Snap::Top),
+                ("Ctrl+Alt+Down", Snap::Bottom),
+                ("Ctrl+Alt+Enter", Snap::Fill),
+                ("Ctrl+Alt+C", Snap::Center),
+                ("Ctrl+Alt+U", Snap::TopLeft),
+                ("Ctrl+Alt+I", Snap::TopRight),
+                ("Ctrl+Alt+J", Snap::BottomLeft),
+                ("Ctrl+Alt+K", Snap::BottomRight),
+                ("Ctrl+Alt+D", Snap::LeftThird),
+                ("Ctrl+Alt+F", Snap::CenterThird),
+                ("Ctrl+Alt+G", Snap::RightThird),
+            ] {
+                v.push((k.to_string(), Hotkey::Snap(snap), "Window snapping"));
+            }
+        }
+    }
+    v
+}
+
 pub fn register_hotkeys(app: &AppHandle) -> Result<(), String> {
     let s = app.state::<AppState>().settings.read().clone();
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
     let mut errors = Vec::new();
-    if s.spotlight.enabled {
-        if let Err(e) = gs.register(s.spotlight.hotkey.as_str()) {
-            errors.push(format!("Spotlight shortcut {}: {e}", s.spotlight.hotkey));
-        }
-    }
-    if s.control_center.enabled {
-        if let Err(e) = gs.register(s.control_center.hotkey.as_str()) {
-            errors.push(format!("Control Center shortcut {}: {e}", s.control_center.hotkey));
+    for (keys, _, name) in hotkey_table(&s) {
+        if let Err(e) = gs.register(keys.as_str()) {
+            errors.push(format!("{name} shortcut {keys}: {e}"));
         }
     }
     if errors.is_empty() {
         Ok(())
     } else {
-        let msg = errors.join("\n");
+        let msg = errors.join("
+");
         log::warn!("{msg}");
         Err(msg)
     }
@@ -269,6 +321,7 @@ pub fn register_hotkeys(app: &AppHandle) -> Result<(), String> {
 /// taskbar auto-hide and the animated wallpaper window do not.
 pub fn restore_on_exit(app: &AppHandle) {
     let state = app.state::<AppState>();
+    crate::overlay::release_menubar();
     if let Some(orig) = state.journal.lock().taskbar_autohide.take() {
         win::taskbar::set_autohide(orig);
     }

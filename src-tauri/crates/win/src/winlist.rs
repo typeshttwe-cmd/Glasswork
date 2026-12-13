@@ -162,3 +162,111 @@ pub fn rect(h: isize) -> Option<RECT> {
     let mut r = RECT::default();
     unsafe { GetWindowRect(hwnd(h), &mut r).ok().map(|_| r) }
 }
+
+/// The foreground window if it is an ordinary app window.
+pub fn foreground_app() -> Option<isize> {
+    unsafe {
+        let h = GetForegroundWindow();
+        if h.is_invalid() || !is_app_window(h) {
+            return None;
+        }
+        Some(h.0 as isize)
+    }
+}
+
+/// Work area (left, top, right, bottom) of the monitor a window is on.
+pub fn work_area_of(h: isize) -> Option<(i32, i32, i32, i32)> {
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    unsafe {
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if GetMonitorInfoW(MonitorFromWindow(hwnd(h), MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
+            let r = mi.rcWork;
+            Some((r.left, r.top, r.right, r.bottom))
+        } else {
+            None
+        }
+    }
+}
+
+pub fn is_maximized(h: isize) -> bool {
+    unsafe { IsZoomed(hwnd(h)).as_bool() }
+}
+
+/// Moves a window to a rectangle in physical pixels, restoring it first if
+/// it is maximized or minimized. The invisible resize borders Windows adds
+/// around normal windows are compensated so the visible frame lands
+/// exactly on the rectangle.
+pub fn place(h: isize, x: i32, y: i32, w: i32, hgt: i32) {
+    use windows::Win32::Graphics::Dwm::DWMWA_EXTENDED_FRAME_BOUNDS;
+    let hw = hwnd(h);
+    unsafe {
+        if IsZoomed(hw).as_bool() || IsIconic(hw).as_bool() {
+            let _ = ShowWindow(hw, SW_RESTORE);
+        }
+        let mut outer = RECT::default();
+        let mut frame = RECT::default();
+        let (mut dl, mut dt, mut dr, mut db) = (0, 0, 0, 0);
+        if GetWindowRect(hw, &mut outer).is_ok()
+            && DwmGetWindowAttribute(
+                hw,
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                &mut frame as *mut _ as *mut _,
+                std::mem::size_of::<RECT>() as u32,
+            )
+            .is_ok()
+        {
+            dl = frame.left - outer.left;
+            dt = frame.top - outer.top;
+            dr = outer.right - frame.right;
+            db = outer.bottom - frame.bottom;
+        }
+        let _ = SetWindowPos(
+            hw,
+            None,
+            x - dl,
+            y - dt,
+            w + dl + dr,
+            hgt + dt + db,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+        );
+    }
+}
+
+pub fn maximize(h: isize) {
+    unsafe {
+        let _ = ShowWindow(hwnd(h), SW_MAXIMIZE);
+    }
+}
+
+pub fn restore(h: isize) {
+    unsafe {
+        let _ = ShowWindow(hwnd(h), SW_SHOWNOACTIVATE);
+        if IsIconic(hwnd(h)).as_bool() {
+            let _ = ShowWindow(hwnd(h), SW_RESTORE);
+        }
+    }
+}
+
+/// The foreground app window as (hwnd, exe path, AUMID, title), or None
+/// when the desktop, the taskbar or a Glasswork window is in front.
+pub fn foreground_info() -> Option<(isize, String, Option<String>, String)> {
+    unsafe {
+        let h = GetForegroundWindow();
+        if h.is_invalid() || !is_app_window(h) {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        if pid == GetCurrentProcessId() {
+            return None;
+        }
+        let mut title = [0u16; 512];
+        let n = GetWindowTextW(h, &mut title);
+        Some((
+            h.0 as isize,
+            process_path(pid).unwrap_or_default(),
+            window_aumid(h),
+            from_wide(&title[..n.max(0) as usize]),
+        ))
+    }
+}
