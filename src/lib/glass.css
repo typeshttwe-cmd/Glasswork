@@ -1,0 +1,463 @@
+/* Glasswork design system: Liquid Glass surfaces, type and motion.
+   Variables are set from settings by theme.ts. */
+@import "@fontsource-variable/inter";
+
+:root {
+  --accent: #0a84ff;
+  --accent-rgb: 10 132 255;
+  --radius: 22px;
+  --glass-a: 0.42;
+  --refraction: 0.6;
+  --speed: 1;
+  --font-scale: 1;
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --font: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  color-scheme: light dark;
+}
+
+:root[data-theme="dark"] {
+  --text: #f5f5f7;
+  --text-2: rgb(245 245 247 / 0.64);
+  --text-3: rgb(245 245 247 / 0.4);
+  --fill: rgb(255 255 255 / 0.07);
+  --fill-2: rgb(255 255 255 / 0.12);
+  --fill-3: rgb(255 255 255 / 0.18);
+  --stroke: rgb(255 255 255 / 0.1);
+  --stroke-2: rgb(255 255 255 / 0.18);
+  --glass-rgb: 30 30 34;
+  --glass-hi: 255 255 255;
+  --sep: rgb(255 255 255 / 0.08);
+  --shadow: 0 18px 50px -12px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.25);
+  --control-off: rgb(255 255 255 / 0.12);
+}
+
+:root[data-theme="light"] {
+  --text: #1d1d1f;
+  --text-2: rgb(29 29 31 / 0.62);
+  --text-3: rgb(29 29 31 / 0.4);
+  --fill: rgb(0 0 0 / 0.045);
+  --fill-2: rgb(0 0 0 / 0.08);
+  --fill-3: rgb(0 0 0 / 0.12);
+  --stroke: rgb(0 0 0 / 0.08);
+  --stroke-2: rgb(0 0 0 / 0.14);
+  --glass-rgb: 248 248 251;
+  --glass-hi: 255 255 255;
+  --sep: rgb(0 0 0 / 0.07);
+  --shadow: 0 18px 50px -12px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.08);
+  --control-off: rgb(0 0 0 / 0.1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: calc(13px * var(--font-scale));
+  font-feature-settings: "cv11", "ss03";
+  letter-spacing: -0.006em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+  cursor: default;
+}
+
+input,
+textarea,
+button,
+select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  cursor: default;
+}
+
+::selection {
+  background: rgb(var(--accent-rgb) / 0.35);
+}
+
+:root[data-motion="reduced"] *,
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after {
+  transition-duration: 1ms !important;
+  animation-duration: 1ms !important;
+}
+
+/* ------------------------------------------------------------- glass */
+
+.glass {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--radius);
+  background:
+    linear-gradient(
+      180deg,
+      rgb(var(--glass-hi) / calc(0.06 * var(--refraction))) 0%,
+      rgb(var(--glass-hi) / 0) 42%
+    ),
+    rgb(var(--glass-rgb) / var(--glass-a));
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 rgb(255 255 255 / calc(0.22 + 0.25 * var(--refraction))),
+    inset 0 -1px 0 rgb(255 255 255 / calc(0.04 * var(--refraction)));
+}
+
+/* Refraction rim: a light-catching edge, brighter at the top-left and
+   bottom-right, like light bending through the edge of a glass slab. */
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    150deg,
+    rgb(255 255 255 / calc(0.5 * var(--refraction))) 0%,
+    rgb(255 255 255 / calc(0.1 * var(--refraction))) 30%,
+    rgb(255 255 255 / 0.03) 55%,
+    rgb(255 255 255 / calc(0.28 * var(--refraction))) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Dynamic lighting: a soft specular highlight that follows the pointer. */
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    260px circle at var(--mx, -400px) var(--my, -400px),
+    rgb(255 255 255 / 0.13),
+    rgb(255 255 255 / 0.04) 35%,
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity calc(0.4s * var(--speed)) var(--ease);
+  pointer-events: none;
+  z-index: 1;
+}
+
+:root[data-lighting="on"] .glass:hover::after {
+  opacity: 1;
+}
+
+:root[data-theme="light"] .glass {
+  box-shadow:
+    var(--shadow),
+    0 0 0 0.5px rgb(0 0 0 / 0.08),
+    inset 0 1px 0 rgb(255 255 255 / calc(0.5 + 0.4 * var(--refraction)));
+}
+
+/* -------------------------------------------------------- typography */
+
+.title-xl {
+  font-size: 2.15em;
+  font-weight: 700;
+  letter-spacing: -0.028em;
+  line-height: 1.1;
+}
+.title-l {
+  font-size: 1.55em;
+  font-weight: 650;
+  letter-spacing: -0.022em;
+}
+.title-m {
+  font-size: 1.15em;
+  font-weight: 600;
+  letter-spacing: -0.014em;
+}
+.caption {
+  font-size: 0.85em;
+  color: var(--text-2);
+}
+.secondary {
+  color: var(--text-2);
+}
+.tertiary {
+  color: var(--text-3);
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----------------------------------------------------------- controls */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--fill-2);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.25), 0 0 0 0.5px var(--stroke);
+  font-weight: 520;
+  transition:
+    background calc(0.18s * var(--speed)),
+    transform calc(0.18s * var(--speed)) var(--ease);
+}
+.btn:hover {
+  background: var(--fill-3);
+}
+.btn:active {
+  transform: scale(0.97);
+}
+.btn.primary {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 4px 14px -4px rgb(var(--accent-rgb) / 0.7);
+}
+.btn.primary:hover {
+  filter: brightness(1.08);
+}
+.btn.ghost {
+  background: transparent;
+  box-shadow: none;
+}
+.btn.ghost:hover {
+  background: var(--fill);
+}
+.btn.danger {
+  color: #ff453a;
+}
+.btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  transition:
+    background calc(0.15s * var(--speed)),
+    transform calc(0.2s * var(--speed)) var(--ease);
+}
+.icon-btn:hover {
+  background: var(--fill-2);
+}
+.icon-btn:active {
+  transform: scale(0.9);
+}
+
+.field {
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 0.5px var(--stroke-2);
+  outline: none;
+  transition: box-shadow calc(0.15s * var(--speed));
+  user-select: text;
+  -webkit-user-select: text;
+}
+.field:focus {
+  box-shadow:
+    inset 0 0 0 0.5px var(--stroke-2),
+    0 0 0 3px rgb(var(--accent-rgb) / 0.35);
+}
+
+/* Toggle switch */
+.switch {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  border-radius: 11px;
+  border: 0;
+  padding: 0;
+  background: var(--control-off);
+  transition: background calc(0.22s * var(--speed)) var(--ease);
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.25), 0 0 0 0.5px rgb(0 0 0 / 0.05);
+  transition: transform calc(0.26s * var(--speed)) var(--spring);
+}
+.switch.on {
+  background: var(--accent);
+}
+.switch.on::after {
+  transform: translateX(16px);
+}
+
+/* Range slider */
+input[type="range"].slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  background: transparent;
+  margin: 0;
+  --p: 50%;
+}
+input[type="range"].slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent) var(--p), var(--fill-3) var(--p));
+}
+input[type="range"].slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.3), 0 0 0 0.5px rgb(0 0 0 / 0.08);
+  transition: transform calc(0.15s * var(--speed)) var(--ease);
+}
+input[type="range"].slider:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+/* Segmented control */
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 0.5px var(--stroke);
+  gap: 2px;
+}
+.segmented button {
+  border: 0;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 7px;
+  background: transparent;
+  font-weight: 500;
+  color: var(--text-2);
+  transition:
+    background calc(0.18s * var(--speed)),
+    color calc(0.18s * var(--speed));
+}
+.segmented button.on {
+  background: rgb(var(--glass-hi) / 0.9);
+  color: #1d1d1f;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 0.5px rgb(0 0 0 / 0.05);
+}
+:root[data-theme="dark"] .segmented button.on {
+  background: rgb(255 255 255 / 0.2);
+  color: var(--text);
+}
+
+select.field {
+  padding-right: 28px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+}
+select.field option {
+  background: #2a2a2e;
+  color: #f5f5f7;
+}
+
+.scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill-3) transparent;
+}
+.scroll::-webkit-scrollbar {
+  width: 10px;
+}
+.scroll::-webkit-scrollbar-thumb {
+  background: var(--fill-3);
+  border-radius: 10px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+.kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--fill-2);
+  box-shadow: inset 0 -1px 0 var(--stroke-2);
+  font-size: 0.78em;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ------------------------------------------------------------ panels */
+
+/* Spotlight and Control Center fill their window. In the app, DWM paints
+   the blurred, tinted backdrop behind the transparent page; the page adds
+   only the refraction rim. In a browser preview it paints a stand-in. */
+.panel {
+  position: fixed;
+  inset: 0;
+  border-radius: 8px;
+  box-shadow:
+    inset 0 0 0 1px var(--stroke-2),
+    inset 0 1px 0 rgb(255 255 255 / calc(0.12 + 0.2 * var(--refraction)));
+  overflow: hidden;
+}
+:root[data-preview] .panel {
+  background: rgb(var(--glass-rgb) / 0.72);
+  backdrop-filter: blur(40px) saturate(1.8);
+  border-radius: 14px;
+}
+:root[data-preview] .panel {
+  position: relative;
+  inset: auto;
+  margin: 80px auto 0;
+  width: var(--panel-w, 720px);
+}
+
+/* Hidden overlays: stop all animation work. */
+:root[data-hidden] *,
+:root[data-hidden] *::before,
+:root[data-hidden] *::after {
+  animation-play-state: paused !important;
+}

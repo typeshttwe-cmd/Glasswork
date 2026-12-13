@@ -1,0 +1,696 @@
+//! Tauri commands: the whole API the web layer can call. Each is a thin
+//! wrapper over Rust logic; no decisions are made in the frontend.
+
+use crate::state::{AppState, Rect, Timer};
+use crate::{apply, dock, extensions_rt, overlay, services, spotlight, weather};
+use glasswork_core::settings::{default_widgets, DockItem, DockItemKind, WidgetInstance};
+use glasswork_core::store::{PresetInfo, Store};
+use glasswork_core::themes::{self, ThemeInfo};
+use glasswork_core::Settings;
+use glasswork_win as win;
+use serde_json::{json, Value};
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+
+type R<T> = Result<T, String>;
+
+// ---------------------------------------------------------------- settings
+
+#[tauri::command]
+pub fn get_settings(state: State<AppState>) -> Settings {
+    state.settings.read().clone()
+}
+
+#[tauri::command]
+pub fn save_settings(app: AppHandle, settings: Settings) -> R<Settings> {
+    apply::apply(&app, settings)
+}
+
+#[tauri::command]
+pub fn default_settings() -> Settings {
+    Settings::default()
+}
+
+#[tauri::command]
+pub fn get_runtime(app: AppHandle, state: State<AppState>) -> Value {
+    let monitors: Vec<Value> = app
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            json!({
+                "index": i,
+                "name": m.name().cloned().unwrap_or_else(|| format!("Display {}", i + 1)),
+                "width": m.size().width,
+                "height": m.size().height,
+                "scale": m.scale_factor(),
+            })
+        })
+        .collect();
+    let names = win::metrics::names();
+    json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "monitors": monitors,
+        "dataDir": state.data_dir,
+        "transparencyEnabled": win::theme::transparency_enabled(),
+        "systemDark": win::theme::apps_dark(),
+        "systemAccent": win::theme::accent(),
+        "cpu": names.cpu,
+        "gpu": names.gpu,
+        "cores": names.cores,
+        "launchAtLogin": win::session::launch_at_login(),
+        "brightness": *state.brightness.lock(),
+        "battery": win::power::battery(),
+    })
+}
+
+#[tauri::command]
+pub fn themes_list() -> Vec<ThemeInfo> {
+    themes::THEMES.to_vec()
+}
+
+/// Returns `settings` with a theme applied (for live preview; not saved).
+#[tauri::command]
+pub fn theme_preview(mut settings: Settings, id: String) -> Settings {
+    themes::apply_theme(&mut settings, &id);
+    settings
+}
+
+#[tauri::command]
+pub fn presets_list(state: State<AppState>) -> Vec<PresetInfo> {
+    state.store.list_presets()
+}
+
+#[tauri::command]
+pub fn preset_save(state: State<AppState>, name: String) -> R<()> {
+    let s = state.settings.read().clone();
+    state.store.save_preset(&name, &s)
+}
+
+#[tauri::command]
+pub fn preset_load(state: State<AppState>, name: String) -> R<Settings> {
+    state.store.load_preset(&name)
+}
+
+#[tauri::command]
+pub fn preset_delete(state: State<AppState>, name: String) -> R<()> {
+    state.store.delete_preset(&name)
+}
+
+#[tauri::command(async)]
+pub fn export_settings(state: State<AppState>) -> R<Option<String>> {
+    let s = state.settings.read().clone();
+    let Some(path) = rfd::FileDialog::new()
+        .set_title("Export Glasswork configuration")
+        .set_file_name("glasswork-config.json")
+        .add_filter("Glasswork configuration", &["json"])
+        .save_file()
+    else {
+        return Ok(None);
+    };
+    let json = serde_json::to_vec_pretty(&s).map_err(|e| e.to_string())?;
+    std::fs::write(&path, json).map_err(|e| e.to_string())?;
+    Ok(Some(path.to_string_lossy().to_string()))
+}
+
+/// Reads a configuration file and returns it as a draft (not applied).
+#[tauri::command(async)]
+pub fn import_settings() -> R<Option<Settings>> {
+    let Some(path) = rfd::FileDialog::new()
+        .set_title("Import Glasswork configuration")
+        .add_filter("Glasswork configuration", &["json"])
+        .pick_file()
+    else {
+        return Ok(None);
+    };
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    Store::import(&text).map(Some)
+}
+
+#[tauri::command(async)]
+pub fn pick_path(app: AppHandle, kind: String) -> Option<String> {
+    let d = rfd::FileDialog::new();
+    let p = match kind.as_str() {
+        "image" => d.add_filter("Images", &["jpg", "jpeg", "png", "bmp", "webp", "gif"]).pick_file(),
+        "video" => d
+            .add_filter("Videos and animated images", &["mp4", "webm", "mov", "m4v", "gif", "webp"])
+            .pick_file(),
+        "icon" => d.add_filter("Icons", &["png", "ico", "svg", "jpg", "jpeg", "webp"]).pick_file(),
+        "app" => d
+            .add_filter("Apps and shortcuts", &["exe", "lnk", "url", "bat", "cmd"])
+            .pick_file(),
+        "folder" => d.pick_folder(),
+        _ => d.pick_file(),
+    };
+    // Let the dashboard preview a chosen video before it is applied.
+    if let (Some(p), "video") = (&p, kind.as_str()) {
+        let _ = app.asset_protocol_scope().allow_file(p);
+    }
+    p.map(|p| p.to_string_lossy().to_string())
+}
+
+// ----------------------------------------------------------------- windows
+
+#[tauri::command]
+pub fn set_hit_regions(window: WebviewWindow, state: State<AppState>, regions: Vec<Rect>) {
+    state.hit_regions.lock().insert(window.label().to_string(), regions);
+}
+
+/// Runs on the main thread (sync command), where the plate window lives.
+#[tauri::command]
+pub fn set_dock_plate(app: AppHandle, rect: Option<Rect>, radius: f64) {
+    overlay::place_dock_plate(&app, rect, radius);
+}
+
+#[tauri::command]
+pub fn resize_panel(window: WebviewWindow, app: AppHandle, height: f64) {
+    overlay::resize_panel(&app, window.label(), height);
+}
+
+#[tauri::command]
+pub fn hide_panel(window: WebviewWindow, state: State<AppState>) {
+    let _ = window.hide();
+    if window.label() == "control" {
+        state.control_visible.store(false, Ordering::Relaxed);
+    }
+}
+
+#[tauri::command]
+pub fn open_panel(app: AppHandle, name: String, section: Option<String>) {
+    match name.as_str() {
+        "spotlight" => overlay::show_spotlight(&app),
+        "control" => overlay::show_control(&app),
+        _ => overlay::show_dashboard(&app, section.as_deref()),
+    }
+}
+
+#[tauri::command]
+pub fn window_minimize(window: WebviewWindow) {
+    let _ = window.minimize();
+}
+
+#[tauri::command]
+pub fn window_toggle_maximize(window: WebviewWindow) {
+    if window.is_maximized().unwrap_or(false) {
+        let _ = window.unmaximize();
+    } else {
+        let _ = window.maximize();
+    }
+}
+
+#[tauri::command]
+pub fn window_close(window: WebviewWindow) {
+    // The dashboard is destroyed on close to free its memory.
+    let _ = window.destroy();
+}
+
+#[tauri::command]
+pub fn window_start_drag(window: WebviewWindow) {
+    let _ = window.start_dragging();
+}
+
+// ------------------------------------------------------------ live state
+
+#[tauri::command(async)]
+pub fn initial_state(app: AppHandle) -> Value {
+    win::com_init_mta();
+    let state = app.state::<AppState>();
+    let s = state.settings.read().clone();
+    let (media, art) = win::media::Media::new()
+        .ok()
+        .and_then(|mut m| m.snapshot().map(|(i, a)| (Some(i), a.flatten())))
+        .unwrap_or((None, None));
+    let volume = win::audio::Audio::new().ok().and_then(|mut a| a.get().ok());
+    json!({
+        "settings": s,
+        "media": media,
+        "art": art,
+        "volume": volume,
+        "battery": win::power::battery(),
+        "brightness": *state.brightness.lock(),
+        "timer": state.timer.lock().state(),
+        "dock": dock::state(&app, &s),
+        "dark": overlay::effective_dark(&s),
+        "systemAccent": win::theme::accent(),
+    })
+}
+
+#[tauri::command(async)]
+pub fn media_command(action: String, value: Option<f64>) -> R<()> {
+    win::com_init_mta();
+    win::media::Media::new()?.command(&action, value.unwrap_or(0.0))
+}
+
+#[tauri::command(async)]
+pub fn set_volume(level: f32) -> R<()> {
+    win::com_init_mta();
+    win::audio::Audio::new()?.set_level(level)
+}
+
+#[tauri::command(async)]
+pub fn set_mute(muted: bool) -> R<()> {
+    win::com_init_mta();
+    win::audio::Audio::new()?.set_muted(muted)
+}
+
+#[tauri::command(async)]
+pub fn set_brightness(app: AppHandle, level: f32) -> R<()> {
+    win::com_init_mta();
+    let state = app.state::<AppState>();
+    let cur = state.brightness.lock().clone();
+    let src = cur.as_ref().map(|b| b.source).ok_or("Brightness control is not available on this display")?;
+    win::brightness::set(level, src)?;
+    *state.brightness.lock() = Some(win::brightness::BrightnessState { level, source: src });
+    let _ = app.emit("brightness", Some(win::brightness::BrightnessState { level, source: src }));
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn radios_get() -> Value {
+    win::com_init_mta();
+    json!({"radios": win::radios::list().unwrap_or_default(), "wifi": win::radios::wifi()})
+}
+
+#[tauri::command(async)]
+pub fn radio_set(app: AppHandle, kind: String, on: bool) -> R<Value> {
+    win::com_init_mta();
+    win::radios::set(&kind, on)?;
+    let label = if kind == "wifi" { "Wi-Fi" } else { "Bluetooth" };
+    services::activity(&app, json!({"kind": "toggle", "label": label, "on": on}));
+    Ok(radios_get())
+}
+
+#[tauri::command]
+pub fn set_dark_mode(app: AppHandle, dark: bool) -> R<()> {
+    win::theme::set_dark(dark)?;
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(400));
+        overlay::restyle(&app2);
+        let s = app2.state::<AppState>().settings.read().clone();
+        let _ = app2.emit("dark", overlay::effective_dark(&s));
+    });
+    services::activity(&app, json!({"kind": "toggle", "label": if dark { "Dark Mode" } else { "Light Mode" }, "on": dark}));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_dark_mode() -> bool {
+    win::theme::apps_dark()
+}
+
+// -------------------------------------------------------------------- dock
+
+fn find_item(state: &AppState, id: &str) -> Option<DockItem> {
+    state.settings.read().dock.items.iter().find(|i| i.id == id).cloned()
+}
+
+#[tauri::command(async)]
+pub fn dock_click(app: AppHandle, id: String) -> R<String> {
+    let state = app.state::<AppState>();
+    let item = find_item(&state, &id).ok_or("Unknown dock item")?;
+    dock::click(&app, &item).map(|s| s.to_string())
+}
+
+#[tauri::command(async)]
+pub fn dock_focus_windows(app: AppHandle, hwnds: Vec<isize>) {
+    let all = win::winlist::list();
+    let ws: Vec<_> = all.into_iter().filter(|w| hwnds.contains(&w.hwnd)).collect();
+    dock::focus_windows(&ws);
+    app.state::<AppState>().poke_windows.store(true, Ordering::Relaxed);
+}
+
+#[tauri::command(async)]
+pub fn focus_window(app: AppHandle, hwnd: isize) {
+    win::winlist::activate(hwnd, false);
+    app.state::<AppState>().poke_windows.store(true, Ordering::Relaxed);
+}
+
+#[tauri::command(async)]
+pub fn dock_quit(app: AppHandle, target: String) {
+    dock::quit(&app, &target);
+}
+
+#[tauri::command(async)]
+pub fn open_target(app: AppHandle, target: String, args: Option<String>) -> R<()> {
+    win::launch::open(&target, args.as_deref().unwrap_or(""))?;
+    app.state::<AppState>().poke_windows.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn reveal_path(path: String) -> R<()> {
+    win::launch::reveal(&path)
+}
+
+fn mutate(app: &AppHandle, f: impl FnOnce(&mut Settings)) -> R<Settings> {
+    let mut s = app.state::<AppState>().settings.read().clone();
+    f(&mut s);
+    apply::apply(app, s)
+}
+
+#[tauri::command]
+pub fn dock_add_paths(app: AppHandle, paths: Vec<String>, index: Option<usize>) -> R<Settings> {
+    mutate(&app, |s| {
+        let mut at = index.unwrap_or(s.dock.items.len()).min(s.dock.items.len());
+        for p in paths {
+            let item = dock::item_from_path(s, &p);
+            s.dock.items.insert(at, item);
+            at += 1;
+        }
+    })
+}
+
+#[tauri::command]
+pub fn dock_pin(app: AppHandle, target: String, label: String) -> R<Settings> {
+    mutate(&app, |s| {
+        let id = dock::new_item_id(s);
+        let at = s
+            .dock
+            .items
+            .iter()
+            .position(|i| matches!(i.kind, DockItemKind::Separator | DockItemKind::Folder { .. } | DockItemKind::Trash))
+            .unwrap_or(s.dock.items.len());
+        s.dock.items.insert(
+            at,
+            DockItem {
+                id,
+                label,
+                kind: DockItemKind::App { target, args: String::new() },
+                custom_icon: None,
+            },
+        );
+    })
+}
+
+#[tauri::command]
+pub fn dock_remove(app: AppHandle, id: String) -> R<Settings> {
+    mutate(&app, |s| s.dock.items.retain(|i| i.id != id))
+}
+
+#[tauri::command]
+pub fn dock_reorder(app: AppHandle, ids: Vec<String>) -> R<Settings> {
+    mutate(&app, |s| {
+        let mut items = Vec::new();
+        for id in &ids {
+            if let Some(i) = s.dock.items.iter().find(|i| &i.id == id) {
+                items.push(i.clone());
+            }
+        }
+        for i in &s.dock.items {
+            if !ids.contains(&i.id) {
+                items.push(i.clone());
+            }
+        }
+        s.dock.items = items;
+    })
+}
+
+#[tauri::command(async)]
+pub fn empty_trash(app: AppHandle) -> R<()> {
+    win::recycle::empty()?;
+    *dock::TRASH_FULL.lock() = win::recycle::item_count() > 0;
+    app.state::<AppState>().poke_windows.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn apps_list(app: AppHandle) -> Vec<win::apps::AppEntry> {
+    let state = app.state::<AppState>();
+    let cur = state.apps.read().clone();
+    if !cur.is_empty() {
+        return (*cur).clone();
+    }
+    load_apps(&app);
+    let list = state.apps.read().clone();
+    (*list).clone()
+}
+
+pub fn load_apps(app: &AppHandle) {
+    win::com_init_sta();
+    if let Ok(list) = win::apps::list() {
+        *app.state::<AppState>().apps.write() = std::sync::Arc::new(list);
+        dock::clear_identity_cache();
+    }
+}
+
+// ----------------------------------------------------------------- widgets
+
+#[tauri::command]
+pub fn widget_update(app: AppHandle, id: String, x: f64, y: f64, w: f64, h: f64) -> R<Settings> {
+    mutate(&app, |s| {
+        if let Some(it) = s.widgets.items.iter_mut().find(|i| i.id == id) {
+            it.x = x.round();
+            it.y = y.round();
+            it.w = w.round();
+            it.h = h.round();
+        }
+    })
+}
+
+#[tauri::command]
+pub fn widget_config(app: AppHandle, id: String, config: Value) -> R<Settings> {
+    mutate(&app, |s| {
+        if let Some(it) = s.widgets.items.iter_mut().find(|i| i.id == id) {
+            it.config = config;
+        }
+    })
+}
+
+#[tauri::command]
+pub fn widget_add(app: AppHandle, kind: String) -> R<Settings> {
+    mutate(&app, |s| {
+        let (w, h) = match kind.as_str() {
+            "clock" | "calendar" | "battery" | "cpu" | "gpu" | "memory" => (170.0, 170.0),
+            "weather" | "system" | "media" | "network" => (356.0, 170.0),
+            "notes" | "todo" => (220.0, 260.0),
+            _ => (220.0, 170.0),
+        };
+        let mut n = s.widgets.items.len();
+        let id = loop {
+            let id = format!("{kind}-{n}");
+            if !s.widgets.items.iter().any(|i| i.id == id) {
+                break id;
+            }
+            n += 1;
+        };
+        let offset = (s.widgets.items.len() % 6) as f64 * 24.0;
+        s.widgets.items.push(WidgetInstance {
+            id,
+            kind,
+            x: 460.0 + offset,
+            y: 120.0 + offset,
+            w,
+            h,
+            config: Value::Null,
+        });
+        s.widgets.enabled = true;
+    })
+}
+
+#[tauri::command]
+pub fn widget_remove(app: AppHandle, id: String) -> R<Settings> {
+    mutate(&app, |s| s.widgets.items.retain(|i| i.id != id))
+}
+
+#[tauri::command]
+pub fn widgets_reset_layout(app: AppHandle) -> R<Settings> {
+    mutate(&app, |s| s.widgets.items = default_widgets())
+}
+
+// ------------------------------------------------------------------ timer
+
+pub fn start_timer(app: &AppHandle, secs: u64, label: &str) {
+    let state = app.state::<AppState>();
+    *state.timer.lock() = Timer {
+        label: if label.is_empty() { "Timer".into() } else { label.into() },
+        total: secs,
+        ends: Some(Instant::now() + Duration::from_secs(secs)),
+        paused_left: None,
+    };
+    let st = state.timer.lock().state();
+    let _ = app.emit("timer", &st);
+    services::activity(app, json!({"kind": "timer-start", "label": st.label, "total": secs}));
+}
+
+#[tauri::command]
+pub fn timer_start(app: AppHandle, secs: u64, label: Option<String>) {
+    start_timer(&app, secs.clamp(1, 172_800), label.as_deref().unwrap_or("Timer"));
+}
+
+#[tauri::command]
+pub fn timer_parse(text: String) -> Option<u64> {
+    glasswork_core::duration::parse_duration_secs(&text)
+}
+
+#[tauri::command]
+pub fn timer_control(app: AppHandle, action: String, secs: Option<u64>) {
+    let state = app.state::<AppState>();
+    {
+        let mut t = state.timer.lock();
+        let st = t.state();
+        match action.as_str() {
+            "pause" if st.running && !st.paused => {
+                t.paused_left = Some(st.remaining);
+                t.ends = None;
+            }
+            "resume" if st.paused => {
+                let left = t.paused_left.take().unwrap_or(0);
+                t.ends = Some(Instant::now() + Duration::from_secs(left));
+            }
+            "cancel" => {
+                t.ends = None;
+                t.paused_left = None;
+            }
+            "add" if st.running => {
+                let add = secs.unwrap_or(60);
+                t.total += add;
+                if let Some(left) = t.paused_left.as_mut() {
+                    *left += add;
+                } else if let Some(end) = t.ends.as_mut() {
+                    *end += Duration::from_secs(add);
+                }
+            }
+            _ => {}
+        }
+    }
+    let _ = app.emit("timer", state.timer.lock().state());
+}
+
+// --------------------------------------------------------------- spotlight
+
+#[tauri::command(async)]
+pub fn spotlight_search(app: AppHandle, query: String) -> Vec<spotlight::Item> {
+    spotlight::search(&app, &query)
+}
+
+#[tauri::command(async)]
+pub fn spotlight_run(app: AppHandle, index: usize, alt: bool) -> R<String> {
+    let r = spotlight::run(&app, index, alt);
+    if r.is_ok() {
+        if let Some(w) = app.get_webview_window("spotlight") {
+            let _ = w.hide();
+        }
+    }
+    r
+}
+
+pub fn set_clipboard(text: &str) -> R<()> {
+    win::clipboard::set_text(text)
+}
+
+fn toggle_overlay(app: &AppHandle, which: &str) -> R<String> {
+    mutate(app, |s| match which {
+        "dock" => s.dock.enabled = !s.dock.enabled,
+        "island" => s.island.enabled = !s.island.enabled,
+        _ => s.widgets.enabled = !s.widgets.enabled,
+    })
+    .map(|_| "toggled".into())
+}
+
+/// Runs a named built-in action (the same set Spotlight offers).
+#[tauri::command(async)]
+pub fn builtin(app: AppHandle, name: String) -> R<String> {
+    run_builtin(&app, &name)
+}
+
+pub fn run_builtin(app: &AppHandle, name: &str) -> R<String> {
+    match name {
+        "lock" => win::session::lock().map(|_| "done".into()),
+        "sleep" => win::session::sleep().map(|_| "done".into()),
+        "restart" => win::session::restart().map(|_| "done".into()),
+        "shutdown" => win::session::shut_down().map(|_| "done".into()),
+        "signout" => win::session::sign_out().map(|_| "done".into()),
+        "dark" => set_dark_mode(app.clone(), !win::theme::apps_dark()).map(|_| "done".into()),
+        "empty-trash" => empty_trash(app.clone()).map(|_| "done".into()),
+        "screenshot" => win::launch::open("ms-screenclip:", "").map(|_| "done".into()),
+        "control" => {
+            let a = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(120));
+                overlay::show_control(&a);
+            });
+            Ok("done".into())
+        }
+        "dashboard" => {
+            overlay::show_dashboard(app, None);
+            Ok("done".into())
+        }
+        "toggle-dock" => toggle_overlay(app, "dock"),
+        "toggle-island" => toggle_overlay(app, "island"),
+        "toggle-widgets" => toggle_overlay(app, "widgets"),
+        "reindex" => {
+            let s = app.state::<AppState>().settings.read().clone();
+            spotlight::refresh_files(&s, true);
+            let a = app.clone();
+            std::thread::spawn(move || load_apps(&a));
+            Ok("done".into())
+        }
+        "quit" => {
+            crate::quit(app);
+            Ok("done".into())
+        }
+        other => Err(format!("Unknown action {other}")),
+    }
+}
+
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    crate::quit(&app);
+}
+
+// ----------------------------------------------------------------- weather
+
+#[tauri::command(async)]
+pub fn weather_get(app: AppHandle, force: Option<bool>) -> R<Value> {
+    let s = app.state::<AppState>().settings.read().clone();
+    weather::current(&s, force.unwrap_or(false))
+}
+
+#[tauri::command(async)]
+pub fn weather_geocode(name: String) -> R<Value> {
+    weather::geocode(&name)
+}
+
+// -------------------------------------------------------------- extensions
+
+#[tauri::command]
+pub fn extensions_list(app: AppHandle, state: State<AppState>) -> Vec<extensions_rt::LoadedExtension> {
+    let s = state.settings.read().clone();
+    extensions_rt::load_all(&extensions_rt::dir(&app), &s)
+}
+
+#[tauri::command]
+pub fn extensions_open_folder(app: AppHandle) -> R<()> {
+    let d = extensions_rt::dir(&app);
+    let _ = std::fs::create_dir_all(&d);
+    win::launch::open(&d.to_string_lossy(), "")
+}
+
+#[tauri::command]
+pub fn extension_toggle(app: AppHandle, file: String, enabled: bool) -> R<Settings> {
+    mutate(&app, |s| {
+        s.extensions.disabled.retain(|f| f != &file);
+        if !enabled {
+            s.extensions.disabled.push(file);
+        }
+    })
+}
+
+#[tauri::command]
+pub fn open_data_folder(state: State<AppState>) -> R<()> {
+    win::launch::open(&state.data_dir.to_string_lossy(), "")
+}
+
+#[tauri::command]
+pub fn last_activity(state: State<AppState>) -> Option<Value> {
+    state.last_activity.lock().clone()
+}
+
+/// Whether this overlay is currently shown (panels and the dashboard: true).
+#[tauri::command]
+pub fn overlay_visible(window: WebviewWindow) -> bool {
+    overlay::GEOM.lock().get(window.label()).map(|g| g.visible).unwrap_or(true)
+}

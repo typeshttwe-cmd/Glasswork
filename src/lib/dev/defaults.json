@@ -1,0 +1,246 @@
+{
+  "version": 1,
+  "appearance": {
+    "theme": "system",
+    "accent": "#0a84ff",
+    "useSystemAccent": false,
+    "glassOpacity": 0.42,
+    "blur": "strong",
+    "cornerRadius": 22.0,
+    "dynamicLighting": true,
+    "refraction": 0.6,
+    "animationSpeed": 1.0,
+    "reduceMotion": false,
+    "fontScale": 1.0,
+    "themePreset": "tahoe"
+  },
+  "island": {
+    "enabled": true,
+    "monitor": -1,
+    "style": "black",
+    "width": 190.0,
+    "offsetY": 8.0,
+    "expandOnHover": true,
+    "activitySeconds": 2.4,
+    "showMedia": true,
+    "showVolume": true,
+    "showBrightness": true,
+    "showBattery": true,
+    "showDownloads": true,
+    "showTimer": true,
+    "showNotifications": true,
+    "showSystem": true,
+    "modules": [
+      "media",
+      "timer",
+      "system",
+      "battery"
+    ]
+  },
+  "dock": {
+    "enabled": true,
+    "items": [
+      {
+        "id": "launcher",
+        "label": "Spotlight",
+        "type": "launcher",
+        "customIcon": null
+      },
+      {
+        "id": "explorer",
+        "label": "File Explorer",
+        "type": "app",
+        "target": "C:\\Windows\\explorer.exe",
+        "args": "",
+        "customIcon": null
+      },
+      {
+        "id": "edge",
+        "label": "Microsoft Edge",
+        "type": "app",
+        "target": "shell:AppsFolder\\MSEdge",
+        "args": "",
+        "customIcon": null
+      },
+      {
+        "id": "terminal",
+        "label": "Terminal",
+        "type": "app",
+        "target": "shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App",
+        "args": "",
+        "customIcon": null
+      },
+      {
+        "id": "notepad",
+        "label": "Notepad",
+        "type": "app",
+        "target": "shell:AppsFolder\\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+        "args": "",
+        "customIcon": null
+      },
+      {
+        "id": "settings",
+        "label": "Settings",
+        "type": "app",
+        "target": "shell:AppsFolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
+        "args": "",
+        "customIcon": null
+      },
+      {
+        "id": "sep-1",
+        "label": "",
+        "type": "separator",
+        "customIcon": null
+      },
+      {
+        "id": "downloads",
+        "label": "Downloads",
+        "type": "folder",
+        "path": "%USERPROFILE%\\Downloads",
+        "customIcon": null
+      },
+      {
+        "id": "trash",
+        "label": "Recycle Bin",
+        "type": "trash",
+        "customIcon": null
+      }
+    ],
+    "iconSize": 52.0,
+    "magnification": true,
+    "magnifyScale": 1.6,
+    "position": "bottom",
+    "monitor": -1,
+    "autohide": false,
+    "autohideDelayMs": 350,
+    "showIndicators": true,
+    "showRunning": true,
+    "theme": "glass",
+    "opacity": 0.55,
+    "launchAnimation": "bounce",
+    "labels": true,
+    "margin": 8.0,
+    "hideTaskbar": false
+  },
+  "widgets": {
+    "enabled": true,
+    "monitor": -1,
+    "locked": false,
+    "snapToGrid": true,
+    "items": [
+      {
+        "id": "clock",
+        "kind": "clock",
+        "x": 40.0,
+        "y": 80.0,
+        "w": 170.0,
+        "h": 170.0,
+        "config": null
+      },
+      {
+        "id": "calendar",
+        "kind": "calendar",
+        "x": 226.0,
+        "y": 80.0,
+        "w": 170.0,
+        "h": 170.0,
+        "config": null
+      },
+      {
+        "id": "weather",
+        "kind": "weather",
+        "x": 40.0,
+        "y": 266.0,
+        "w": 356.0,
+        "h": 170.0,
+        "config": null
+      },
+      {
+        "id": "system",
+        "kind": "system",
+        "x": 40.0,
+        "y": 452.0,
+        "w": 356.0,
+        "h": 170.0,
+        "config": null
+      },
+      {
+        "id": "todo",
+        "kind": "todo",
+        "x": 412.0,
+        "y": 80.0,
+        "w": 220.0,
+        "h": 356.0,
+        "config": null
+      }
+    ]
+  },
+  "wallpaper": {
+    "mode": "unmanaged",
+    "staticPath": "",
+    "animatedPath": "",
+    "original": null,
+    "pauseWhenCovered": true,
+    "animatedMuted": true
+  },
+  "controlCenter": {
+    "enabled": true,
+    "hotkey": "Alt+Shift+C",
+    "tiles": [
+      "connectivity",
+      "media",
+      "appearance",
+      "display",
+      "sound",
+      "battery",
+      "shortcuts"
+    ]
+  },
+  "spotlight": {
+    "enabled": true,
+    "hotkey": "Alt+Space",
+    "searchApps": true,
+    "searchFiles": true,
+    "fileRoots": [
+      "%USERPROFILE%\\Desktop",
+      "%USERPROFILE%\\Documents",
+      "%USERPROFILE%\\Downloads",
+      "%USERPROFILE%\\Pictures"
+    ],
+    "calculator": true,
+    "webSearchUrl": "https://duckduckgo.com/?q={query}",
+    "maxResults": 9,
+    "commands": [
+      {
+        "keyword": "gh",
+        "title": "Search GitHub",
+        "target": "https://github.com/search?q={query}",
+        "args": ""
+      }
+    ]
+  },
+  "weather": {
+    "city": "",
+    "latitude": null,
+    "longitude": null,
+    "fahrenheit": false
+  },
+  "performance": {
+    "hideOnFullscreen": true,
+    "metricsIntervalMs": 1500,
+    "lowPower": false,
+    "gpuAcceleration": true
+  },
+  "startup": {
+    "launchAtLogin": false,
+    "openDashboard": true,
+    "firstRunDone": false
+  },
+  "extensions": {
+    "disabled": []
+  },
+  "cursors": {
+    "schemeFolder": "",
+    "original": null
+  }
+}

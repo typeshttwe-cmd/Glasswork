@@ -1,0 +1,198 @@
+// Typed bridge to the Rust side. The frontend never decides anything about
+// the system: it renders state pushed by Rust and calls these commands.
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+
+export type ThemeMode = "system" | "light" | "dark";
+export type BlurLevel = "off" | "light" | "strong";
+export type DockPosition = "bottom" | "left" | "right";
+export type DockTheme = "glass" | "dark" | "light" | "clear" | "graphite";
+
+export type DockItem = {
+  id: string;
+  label: string;
+  type: "app" | "folder" | "separator" | "trash" | "launcher";
+  target?: string;
+  args?: string;
+  path?: string;
+  customIcon?: string | null;
+};
+
+export type WidgetInstance = {
+  id: string;
+  kind: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  config: any;
+};
+
+export type CustomCommand = { keyword: string; title: string; target: string; args: string };
+
+export type Settings = {
+  version: number;
+  appearance: {
+    theme: ThemeMode;
+    accent: string;
+    useSystemAccent: boolean;
+    glassOpacity: number;
+    blur: BlurLevel;
+    cornerRadius: number;
+    dynamicLighting: boolean;
+    refraction: number;
+    animationSpeed: number;
+    reduceMotion: boolean;
+    fontScale: number;
+    themePreset: string;
+  };
+  island: {
+    enabled: boolean;
+    monitor: number;
+    style: "black" | "glass";
+    width: number;
+    offsetY: number;
+    expandOnHover: boolean;
+    activitySeconds: number;
+    showMedia: boolean;
+    showVolume: boolean;
+    showBrightness: boolean;
+    showBattery: boolean;
+    showDownloads: boolean;
+    showTimer: boolean;
+    showNotifications: boolean;
+    showSystem: boolean;
+    modules: string[];
+  };
+  dock: {
+    enabled: boolean;
+    items: DockItem[];
+    iconSize: number;
+    magnification: boolean;
+    magnifyScale: number;
+    position: DockPosition;
+    monitor: number;
+    autohide: boolean;
+    autohideDelayMs: number;
+    showIndicators: boolean;
+    showRunning: boolean;
+    theme: DockTheme;
+    opacity: number;
+    launchAnimation: "bounce" | "pulse" | "none";
+    labels: boolean;
+    margin: number;
+    hideTaskbar: boolean;
+  };
+  widgets: { enabled: boolean; monitor: number; locked: boolean; snapToGrid: boolean; items: WidgetInstance[] };
+  wallpaper: {
+    mode: "unmanaged" | "static" | "animated";
+    staticPath: string;
+    animatedPath: string;
+    original: string | null;
+    pauseWhenCovered: boolean;
+    animatedMuted: boolean;
+  };
+  controlCenter: { enabled: boolean; hotkey: string; tiles: string[] };
+  spotlight: {
+    enabled: boolean;
+    hotkey: string;
+    searchApps: boolean;
+    searchFiles: boolean;
+    fileRoots: string[];
+    calculator: boolean;
+    webSearchUrl: string;
+    maxResults: number;
+    commands: CustomCommand[];
+  };
+  weather: { city: string; latitude: number | null; longitude: number | null; fahrenheit: boolean };
+  performance: { hideOnFullscreen: boolean; metricsIntervalMs: number; lowPower: boolean; gpuAcceleration: boolean };
+  startup: { launchAtLogin: boolean; openDashboard: boolean; firstRunDone: boolean };
+  extensions: { disabled: string[] };
+  cursors: { schemeFolder: string; original: Record<string, string> | null };
+};
+
+export type MediaInfo = {
+  title: string;
+  artist: string;
+  album: string;
+  source: string;
+  playing: boolean;
+  position: number;
+  duration: number;
+  canNext: boolean;
+  canPrevious: boolean;
+  canSeek: boolean;
+  trackKey: string;
+};
+
+export type Volume = { level: number; muted: boolean };
+export type Brightness = { level: number; source: "internal" | "ddc" } | null;
+export type Battery = {
+  present: boolean;
+  percent: number;
+  charging: boolean;
+  pluggedIn: boolean;
+  saver: boolean;
+  secondsLeft: number | null;
+};
+export type TimerState = { running: boolean; paused: boolean; label: string; total: number; remaining: number };
+export type Metrics = {
+  cpu: number;
+  memUsed: number;
+  memTotal: number;
+  gpu: number | null;
+  gpuMemUsed: number | null;
+  netDown: number;
+  netUp: number;
+  netKind: string;
+  diskUsed: number;
+  diskTotal: number;
+  uptimeSecs: number;
+};
+
+export type DockWindow = { hwnd: number; title: string; minimized: boolean; foreground: boolean };
+export type DockState = {
+  items: { id: string; running: boolean; active: boolean; windows: DockWindow[] }[];
+  running: { key: string; label: string; target: string; exe: string; active: boolean; windows: DockWindow[] }[];
+  trashFull: boolean;
+};
+
+export type SpotlightItem = {
+  kind: string;
+  title: string;
+  subtitle: string;
+  icon: string;
+  confirm: boolean;
+  reveal: string | null;
+  action: any;
+};
+
+export type Rect = { x: number; y: number; w: number; h: number };
+
+/** True inside the app; false when a page is opened in a plain browser for
+ *  design review, where a mock backend (never loaded in the app) is used. */
+export const inApp = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+const mock = inApp ? null : await import("./dev/mock");
+
+export const call = <T = void>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
+  mock ? mock.mockInvoke<T>(cmd, args) : invoke<T>(cmd, args);
+
+export function on<T>(event: string, cb: (payload: T) => void): Promise<UnlistenFn> {
+  if (mock) return mock.mockListen(event, cb) as unknown as Promise<UnlistenFn>;
+  return listen<T>(event, (e) => cb(e.payload));
+}
+
+/** URL of a shell icon (file, shortcut or packaged app) rendered by Rust. */
+export function iconUrl(target: string, size = 128, variant = ""): string {
+  if (mock) return mock.mockIcon(target);
+  return `http://gw.localhost/icon?t=${encodeURIComponent(target)}&s=${size}${variant ? `&v=${variant}` : ""}`;
+}
+
+/** URL of a user-chosen image file (custom icons). */
+export function imageUrl(path: string): string {
+  return `http://gw.localhost/img?p=${encodeURIComponent(path)}`;
+}
+
+export const wallpaperUrl = (bust = 0) => `http://gw.localhost/wall?b=${bust}`;
+
+export const setHitRegions = (regions: Rect[]) => call("set_hit_regions", { regions });
