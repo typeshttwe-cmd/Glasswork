@@ -2,7 +2,7 @@
 
 A macOS-inspired desktop for Windows 11: a menu bar, a Dynamic Island, a magnifying Dock with stacks, Launchpad, a Notification Center, Stage Manager window groups, about 60 Liquid Glass desktop widgets with stacks, a music visualizer, desktop profiles, a Control Center, Spotlight search and animated wallpapers, all configured from one dashboard.
 
-**What's new in 2.1:** see [CHANGELOG.md](CHANGELOG.md). Making your own widgets: [docs/WIDGET_SDK.md](docs/WIDGET_SDK.md). Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Installing and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md). How it is tested: [docs/TESTING.md](docs/TESTING.md).
+**What's new in 2.2:** two desktop styles, Caelestia and Serpantinum; see [CHANGELOG.md](CHANGELOG.md). Making your own widgets: [docs/WIDGET_SDK.md](docs/WIDGET_SDK.md). Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Installing and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md). How it is tested: [docs/TESTING.md](docs/TESTING.md).
 
 Glasswork is written in Rust on [Tauri 2](https://tauri.app). Every system feature (media, volume, brightness, Wi-Fi, windows, icons, wallpaper, metrics) is read and controlled through Windows APIs in Rust; the web layer only draws. It does not patch Explorer or replace system files, and every change it makes to Windows is recorded first and undone when it quits.
 
@@ -87,6 +87,14 @@ About 60 widgets in eight groups, all fed by real data:
 - Drag to move (with grid snapping), drag the corner to resize. Each sits on the desktop as frosted glass over your actual wallpaper.
 
 Weather, air quality and sunrise/sunset come from [Open-Meteo](https://open-meteo.com) (no account or key); pick your city in Dashboard › Widgets. GPU and drive temperatures are read without administrator rights. In-game FPS is not shown, because it needs administrator-level tracing.
+
+### Desktop styles
+Two complete styles reshape the menu bar, Control Center, Dock, Dynamic Island and widget cards:
+
+- **Caelestia**: frosted pastel glass, a floating pill bar with workspaces, clock and CPU/memory/GPU chips, pill corners, a mini calendar in Control Center.
+- **Serpantinum**: dark smoked glass, a segmented bar with numbered workspaces, the active window, a mono clock, a live equalizer and mono telemetry; amber, violet and olive accents with 8px corners.
+
+Pick one in **Themes & Presets** (look only) or **Desktop Profiles** (look and widget layout), or type its name in Spotlight. Your setup before the first switch is kept as the **Original** profile. Menu Bar settings has the style picker and the Workspaces and Telemetry toggles. Clicking a workspace uses Windows' own Ctrl+Win+arrow shortcut, since Windows has no public API for switching desktops.
 
 ### Music Visualizer
 Dashboard › Visualizer: 11 original scenes (Spectrum, Halo, Orbit, Waveform, Aurora, Nebula, Crystal, Dot Matrix, Phosphor, Liquid, Geometry) drawn from what Windows is playing, or from a microphone. Colors follow the album art, the accent or a palette of your own; sensitivity, speed, smoothing, glow, mirroring and background are adjustable. Add any scene to the desktop as a widget. Audio is captured only while a visualizer is on screen.

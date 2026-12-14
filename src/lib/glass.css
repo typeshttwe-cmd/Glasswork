@@ -1,6 +1,8 @@
 /* Glasswork design system: Liquid Glass surfaces, type and motion.
    Variables are set from settings by theme.ts. */
 @import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "./styles.css";
 
 :root {
   --accent: #0a84ff;

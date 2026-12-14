@@ -2,6 +2,33 @@
 
 All notable changes to Glasswork. Versions follow [Semantic Versioning](https://semver.org).
 
+## 2.2.0 — 2026-12-14
+
+Two complete desktop styles, inspired by the Caelestia and Serpantinum Linux shells and rebuilt for Glasswork's glass.
+
+### Caelestia — frosted pastel Material glass
+- A **floating pill menu bar**: launcher, workspaces whose active dot stretches into a pill, the front app, a centered clock and date, compact CPU / memory / GPU chips and status icons.
+- Pastel tonal colors derived from the accent. Turn on "Use the Windows accent" and set Windows to pick its accent from the wallpaper for dynamic colors.
+- Heavy frosted glass (the bar paints a pre-blurred copy of your wallpaper under its glass), 16px corners and pill shapes, delicate 1px translucent borders.
+- Control Center with tonal toggles, the media card and a new **mini calendar** tile. Pill Dock with a stretching indicator.
+- Desktop profile with a clock/world-clock stack, calendar, media card, system and weather.
+
+### Serpantinum — dark smoked-glass cyber minimalism
+- A **segmented top bar** of separate smoked-glass modules: numbered workspaces (active in amber), the active window with a sharp violet marker, a mono clock, now playing with a **live equalizer** fed by the real audio, and mono CPU / RAM / GPU pills.
+- Obsidian glass around 75 % opacity, amber, violet and olive accents, 8px modular corners, crisp 1px edges, numbers in JetBrains Mono.
+- Floating translucent Dock with an 8px plate and sharp indicator bars; square toggles and gradient sliders in Control Center; a squared-off island.
+- Desktop profile with the gaming monitor, a Dot Matrix equalizer in amber / violet / olive, media, clock, network traffic and drive health.
+
+### Switching
+- **Themes & Presets › Caelestia / Serpantinum** changes the look only. **Desktop Profiles › Caelestia / Serpantinum** changes the look and the widget layout.
+- Typing a style's name in **Spotlight** switches to it, including ready-made profiles you have not used yet.
+- The first switch away from an unsaved desktop saves it as **Original**, so you can always switch back.
+- Menu Bar settings: a Desktop style picker (keeps your colors), and Workspaces and Telemetry toggles.
+
+### Fonts and workspaces
+- Inter and JetBrains Mono are bundled with Glasswork (SIL Open Font License), so nothing is installed into Windows. Glasswork draws its own icons, so no Nerd Font is needed.
+- Workspaces are read from Explorer's own state. Windows has no public API to switch desktops, so clicking a workspace sends Windows' own Ctrl+Win+arrow shortcut.
+
 ## 2.1.0 — 2026-12-14
 
 The widget platform: a library of about 60 widgets, stacks, a music visualizer, desktop profiles and a studio for your own widgets.

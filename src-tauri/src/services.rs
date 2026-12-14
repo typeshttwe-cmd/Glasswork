@@ -227,6 +227,8 @@ fn slow_loop(app: AppHandle) {
     let mut last_privacy = win::privacy::Privacy::default();
     let mut last_session = Instant::now();
     let mut last_reminders = Instant::now() - Duration::from_secs(60);
+    let mut last_desks = win::vdesk::Desktops::default();
+    let mut last_desk_check = Instant::now() - Duration::from_secs(60);
     loop {
         let state = app.state::<AppState>();
         if state.quitting.load(Ordering::Relaxed) {
@@ -239,6 +241,19 @@ fn slow_loop(app: AppHandle) {
         if last_session.elapsed() >= Duration::from_secs(2) {
             last_session = Instant::now();
             crate::widgetdata::track_session();
+        }
+        // Virtual desktops, for the workspace indicator of the styled bars.
+        if s.menubar.enabled
+            && s.menubar.show_workspaces
+            && !s.appearance.style.is_empty()
+            && last_desk_check.elapsed() >= Duration::from_millis(700)
+        {
+            last_desk_check = Instant::now();
+            let d = win::vdesk::read();
+            if d != last_desks {
+                let _ = app.emit("desktops", &d);
+                last_desks = d;
+            }
         }
         // Reminders that came due.
         if last_reminders.elapsed() >= Duration::from_secs(20) {

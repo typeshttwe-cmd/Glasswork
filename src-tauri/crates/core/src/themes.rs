@@ -47,6 +47,18 @@ pub const THEMES: &[ThemeInfo] = &[
         swatch: ["#1a1033", "#bf5af2"],
     },
     ThemeInfo {
+        id: "caelestia",
+        name: "Caelestia",
+        description: "Frosted pastel glass, a floating pill bar with workspaces and telemetry, soft rounded cards.",
+        swatch: ["#e8e0ff", "#b9a6ff"],
+    },
+    ThemeInfo {
+        id: "serpantinum",
+        name: "Serpantinum",
+        description: "Dark smoked glass, a segmented bar with monospace readouts, amber, violet and olive accents.",
+        swatch: ["#141416", "#ffb238"],
+    },
+    ThemeInfo {
         id: "minimal",
         name: "Minimal",
         description: "No blur, flat surfaces, fewer animations. Lightest on resources.",
@@ -57,7 +69,56 @@ pub const THEMES: &[ThemeInfo] = &[
 pub fn apply_theme(settings: &mut Settings, id: &str) -> bool {
     let a = &mut settings.appearance;
     let d = &mut settings.dock;
+    // The classic themes use the classic shapes; the two styles below set theirs.
+    let prev_style = std::mem::take(&mut a.style);
     match id {
+        "caelestia" => {
+            a.style = "caelestia".into();
+            a.theme = ThemeMode::Dark;
+            a.material = Material::Liquid;
+            a.accent = "#b9a6ff".into();
+            a.glass_opacity = 0.34;
+            a.blur = BlurLevel::Strong;
+            a.refraction = 0.55;
+            a.dynamic_lighting = true;
+            a.corner_radius = 16.0;
+            a.tint = "#b9a6ff".into();
+            a.tint_strength = 0.22;
+            a.shadow = 0.5;
+            a.border = 0.75;
+            d.theme = DockTheme::Glass;
+            d.opacity = 0.45;
+            settings.island.style = IslandStyle::Glass;
+            settings.widgets.opacity = 0.3;
+            // Caelestia's control center carries a mini calendar.
+            if !settings
+                .control_center
+                .tiles
+                .iter()
+                .any(|t| t == "calendar")
+            {
+                settings.control_center.tiles.push("calendar".into());
+            }
+        }
+        "serpantinum" => {
+            a.style = "serpantinum".into();
+            a.theme = ThemeMode::Dark;
+            a.material = Material::Acrylic;
+            a.accent = "#ffb238".into();
+            a.glass_opacity = 0.78;
+            a.blur = BlurLevel::Strong;
+            a.refraction = 0.15;
+            a.dynamic_lighting = false;
+            a.corner_radius = 8.0;
+            a.tint = "#0c0c10".into();
+            a.tint_strength = 0.6;
+            a.shadow = 0.75;
+            a.border = 0.45;
+            d.theme = DockTheme::Dark;
+            d.opacity = 0.72;
+            settings.island.style = IslandStyle::Black;
+            settings.widgets.opacity = 0.72;
+        }
         "tahoe" => {
             a.theme = ThemeMode::System;
             a.material = Material::Liquid;
@@ -137,7 +198,15 @@ pub fn apply_theme(settings: &mut Settings, id: &str) -> bool {
             d.magnification = false;
             settings.island.style = IslandStyle::Black;
         }
-        _ => return false,
+        _ => {
+            settings.appearance.style = prev_style;
+            return false;
+        }
+    }
+    let a = &mut settings.appearance;
+    // Leaving a style drops the tint it brought; a tint set by hand stays.
+    if a.style.is_empty() && !prev_style.is_empty() {
+        a.tint.clear();
     }
     a.theme_preset = id.into();
     true
@@ -166,6 +235,7 @@ const THEME_KEYS: &[(&str, &[&str])] = &[
             "tintStrength",
             "shadow",
             "border",
+            "style",
         ],
     ),
     (
@@ -313,5 +383,51 @@ mod tests {
         let mut d = Settings::default();
         apply_theme_file(&mut d, &f);
         assert_eq!(d.appearance.accent, "#123456");
+    }
+
+    #[test]
+    fn styles_set_their_shape_and_classic_themes_clear_it() {
+        let mut s = Settings::default();
+        assert!(apply_theme(&mut s, "caelestia"));
+        assert_eq!(s.appearance.style, "caelestia");
+        assert_eq!(s.appearance.corner_radius, 16.0);
+        assert!(s.control_center.tiles.iter().any(|t| t == "calendar"));
+        assert!(apply_theme(&mut s, "serpantinum"));
+        assert_eq!(s.appearance.style, "serpantinum");
+        assert_eq!(s.appearance.corner_radius, 8.0);
+        assert!(apply_theme(&mut s, "graphite"));
+        assert_eq!(s.appearance.style, "");
+        assert!(
+            s.appearance.tint.is_empty(),
+            "the style's tint goes with it"
+        );
+        // An unknown id changes nothing.
+        s.appearance.style = "caelestia".into();
+        assert!(!apply_theme(&mut s, "nope"));
+        assert_eq!(s.appearance.style, "caelestia");
+    }
+
+    #[test]
+    fn hand_set_tint_survives_a_classic_theme() {
+        let mut s = Settings::default();
+        s.appearance.tint = "#336699".into();
+        apply_theme(&mut s, "sequoia");
+        assert_eq!(s.appearance.tint, "#336699");
+    }
+
+    #[test]
+    fn theme_files_may_set_a_known_style_only() {
+        let mut s = Settings::default();
+        let f = |style: &str| ThemeFile {
+            name: "x".into(),
+            description: String::new(),
+            author: String::new(),
+            swatch: vec![],
+            values: serde_json::json!({ "appearance": { "style": style } }),
+        };
+        apply_theme_file(&mut s, &f("serpantinum"));
+        assert_eq!(s.appearance.style, "serpantinum");
+        apply_theme_file(&mut s, &f("<script>"));
+        assert_eq!(s.appearance.style, "");
     }
 }

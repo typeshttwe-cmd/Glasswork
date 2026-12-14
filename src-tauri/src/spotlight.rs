@@ -21,7 +21,7 @@ pub enum Action {
     Copy { text: String },
     Builtin { name: String },
     Timer { secs: u64, label: String },
-    Profile { name: String },
+    Profile { name: String, template: bool },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -569,7 +569,13 @@ pub fn search(app: &AppHandle, query: &str) -> Vec<Item> {
         }
     }
     // Desktop profiles: switch layouts by name.
-    for p in &s.profiles {
+    // Saved profiles first, then ready-made ones not saved yet.
+    let saved = s.profiles.iter().map(|p| (p.clone(), false));
+    let ready = glasswork_core::profiles::templates(&s)
+        .into_iter()
+        .filter(|t| !s.profiles.iter().any(|p| p.name == t.name))
+        .map(|p| (p, true));
+    for (p, template) in saved.chain(ready) {
         if p.name == s.active_profile {
             continue;
         }
@@ -584,13 +590,18 @@ pub fn search(app: &AppHandle, query: &str) -> Vec<Item> {
             items.push(Item {
                 kind: "action".into(),
                 title: format!("Switch to {}", p.name),
-                subtitle: "Desktop profile".into(),
+                subtitle: if template {
+                    "Desktop profile · ready-made".into()
+                } else {
+                    "Desktop profile".into()
+                },
                 icon: format!(
                     "glyph:{}",
                     if p.icon.is_empty() { "layers" } else { &p.icon }
                 ),
                 action: Action::Profile {
                     name: p.name.clone(),
+                    template,
                 },
                 reveal: None,
                 confirm: false,
@@ -799,8 +810,8 @@ pub fn run(app: &AppHandle, index: usize, alt: bool) -> Result<String, String> {
             record_usage(app, name);
             crate::commands::run_builtin(app, name)
         }
-        Action::Profile { name } => {
-            crate::commands::profile_apply(app.clone(), name.clone(), None)?;
+        Action::Profile { name, template } => {
+            crate::commands::profile_apply(app.clone(), name.clone(), Some(*template))?;
             Ok("profile".into())
         }
     }

@@ -33,6 +33,7 @@ pub mod session;
 pub mod storage;
 pub mod taskbar;
 pub mod theme;
+pub mod vdesk;
 pub mod winlist;
 
 use windows::core::{HSTRING, PCWSTR};

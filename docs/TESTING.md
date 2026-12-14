@@ -29,6 +29,14 @@ Run the debug build on a **separate, never-shown Win32 desktop** with a throwawa
 - Window state is read with `EnumDesktopWindows` on the test desktop: visibility, rectangles, extended styles.
 - The run ends with `glasswork.exe --quit`, sent on the same desktop.
 
+### Checked this way for 2.2
+| Area | Result |
+| --- | --- |
+| Original | On a fresh profile, the first `profile_apply` (Caelestia) saved the old desktop as Original; switching back restored the classic style and its widgets. |
+| Spotlight | "serpantinum" found the ready-made profile; running it switched style, widgets and the 3-color visualizer palette. |
+| Bars | The menu bar window became 44 px (Caelestia) and 36 px (Serpantinum); the frosted wallpaper copy loaded; JetBrains Mono applied to the telemetry; live CPU/RAM/GPU readings and the equalizer followed the music playing. |
+| Workspaces | `desktops_get` reads one desktop on the test desktop; switching is refused in sandbox mode. Registry GUID decoding is unit tested. |
+
 ### Checked this way for 2.1
 | Area | Result |
 | --- | --- |

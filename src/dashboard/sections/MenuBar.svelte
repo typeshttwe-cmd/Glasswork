@@ -31,6 +31,22 @@
   </Row>
 </Group>
 
+<Group title="Style" note="Themes & Presets › Caelestia or Serpantinum sets the style together with its colors and glass. Choosing it here keeps your colors.">
+  <Row label="Desktop style" desc="Reshapes the menu bar, Control Center, Dock, island and widget cards.">
+    <select class="field" bind:value={d.appearance.style}>
+      <option value="">Classic</option>
+      <option value="caelestia">Caelestia — floating pastel pill</option>
+      <option value="serpantinum">Serpantinum — segmented smoked glass</option>
+    </select>
+  </Row>
+  <Row label="Workspaces" desc="Your virtual desktops; click one to switch to it (Windows' own Ctrl+Win+arrow shortcut)." disabled={!d.appearance.style}>
+    <Toggle bind:value={d.menubar.showWorkspaces} />
+  </Row>
+  <Row label="Telemetry" desc="Processor, memory and graphics load." disabled={!d.appearance.style}>
+    <Toggle bind:value={d.menubar.showTelemetry} />
+  </Row>
+</Group>
+
 <Group title="Items">
   <Row label="App in front" desc="Click it to arrange its window with Stage Manager."><Toggle bind:value={d.menubar.showAppName} /></Row>
   <Row label="Battery"><Toggle bind:value={d.menubar.showBattery} /></Row>

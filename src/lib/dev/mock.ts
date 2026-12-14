@@ -100,6 +100,8 @@ const handlers: Record<string, (a: any) => any> = {
     { id: "graphite", name: "Graphite", description: "Neutral graphite surfaces and a quiet accent.", swatch: ["#3a3a3c", "#8e8e93"] },
     { id: "daylight", name: "Daylight", description: "Bright, airy glass for light wallpapers.", swatch: ["#ffffff", "#34c759"] },
     { id: "aurora", name: "Aurora", description: "Deep tinted glass with a violet glow.", swatch: ["#1a1033", "#bf5af2"] },
+    { id: "caelestia", name: "Caelestia", description: "Frosted pastel glass, a floating pill bar with workspaces and telemetry, soft rounded cards.", swatch: ["#e8e0ff", "#b9a6ff"] },
+    { id: "serpantinum", name: "Serpantinum", description: "Dark smoked glass, a segmented bar with monospace readouts, amber, violet and olive accents.", swatch: ["#141416", "#ffb238"] },
     { id: "minimal", name: "Minimal", description: "No blur, flat surfaces, fewer animations.", swatch: ["#f2f2f7", "#636366"] },
   ],
   theme_preview: (a) => ({ ...a.settings, appearance: { ...a.settings.appearance, themePreset: a.id } }),
@@ -204,7 +206,7 @@ const handlers: Record<string, (a: any) => any> = {
     settings.widgets.favorites = [...f];
     return changed();
   },
-  profile_templates: () => ["Minimal", "Productivity", "Gaming", "Music", "Night", "Work"].map((name, i) => ({ name, icon: ["leaf", "check", "gamepad", "music", "moon", "briefcase"][i], widgets: settings.widgets.items, widgetOpacity: 0.5, wallpaper: settings.wallpaper, appearance: settings.appearance, island: settings.island, dock: settings.dock, visualizer: settings.visualizer })),
+  profile_templates: () => ["Caelestia", "Serpantinum", "Minimal", "Productivity", "Gaming", "Music", "Night", "Work"].map((name, i) => ({ name, icon: ["sparkles", "command", "leaf", "check", "gamepad", "music", "moon", "briefcase"][i], widgets: settings.widgets.items, widgetOpacity: 0.5, wallpaper: settings.wallpaper, appearance: settings.appearance, island: settings.island, dock: settings.dock, visualizer: settings.visualizer })),
   profile_save: (a) => {
     settings.profiles = [...(settings.profiles ?? []).filter((p: any) => p.name !== a.name), { name: a.name, icon: a.icon, widgets: structuredClone(settings.widgets.items), widgetOpacity: settings.widgets.opacity, wallpaper: settings.wallpaper, appearance: settings.appearance, island: settings.island, dock: settings.dock, visualizer: settings.visualizer }];
     settings.activeProfile = a.name;
@@ -228,10 +230,16 @@ const handlers: Record<string, (a: any) => any> = {
   photos_list: () => [],
   lyrics_get: () => ({ found: true, instrumental: false, plain: "", synced: [[0, "Waiting in a car"], [6000, "Waiting for a ride in the dark"], [12000, "The night city grows"], [18000, "Look and see her eyes, they glow"], [72000, "Waiting in a car"], [78000, "Waiting for the right time"]] }),
   air_quality: () => ({ configured: true, city: "Chișinău", eu: 32, us: 54, pm25: 11, pm10: 19, ozone: 48, no2: 12, grass: 0, birch: 0 }),
+  desktops_get: () => mockDesks,
+  desktop_switch: (a) => {
+    mockDesks = { ...mockDesks, current: a.index };
+    setTimeout(() => emit("desktops", mockDesks), 30);
+  },
   wallpaper_info: () => [{ path: "C:\\Users\\you\\Pictures\\Wallpapers\\Tahoe Dawn.jpg", width: 2560, height: 1440 }],
 };
 
 let studioList: any[] = [];
+let mockDesks = { count: 4, current: 0, names: ["", "", "", ""] };
 function find(id: string): any {
   for (const w of settings.widgets.items) {
     if (w.id === id) return w;

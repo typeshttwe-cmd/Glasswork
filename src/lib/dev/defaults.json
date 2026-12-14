@@ -17,7 +17,8 @@
     "tint": "",
     "tintStrength": 0.25,
     "shadow": 0.6,
-    "border": 0.6
+    "border": 0.6,
+    "style": ""
   },
   "island": {
     "enabled": true,
@@ -361,7 +362,9 @@
     "showDate": true,
     "showSeconds": false,
     "clock24h": true,
-    "opacity": 0.35
+    "opacity": 0.35,
+    "showWorkspaces": true,
+    "showTelemetry": true
   },
   "launchpad": {
     "enabled": true,

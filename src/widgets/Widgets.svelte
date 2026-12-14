@@ -380,6 +380,18 @@
     animation: fade-up calc(0.45s * var(--speed)) var(--ease-out) both;
     cursor: default;
   }
+  /* Desktop styles: delicate pastel rim, or a crisp smoked edge. */
+  :global(:root[data-style="caelestia"]) .wcard .face {
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.14),
+      inset 0 1px 0 rgb(255 255 255 / 0.2);
+  }
+  :global(:root[data-style="serpantinum"]) .wcard .face {
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  }
+  :global(:root[data-style="serpantinum"]) .wcard {
+    --accent: rgb(var(--tone-1-rgb));
+  }
   .wcard:not(.locked):active {
     cursor: grabbing;
   }

@@ -996,12 +996,40 @@ pub fn profile_apply(app: AppHandle, name: String, template: Option<bool>) -> R<
         if let Some(i) = s.profiles.iter().position(|x| x.name == active) {
             let snap = glasswork_core::profiles::capture(s, &active, &s.profiles[i].icon);
             s.profiles[i] = snap;
+        } else if p.name != "Original" && !s.profiles.iter().any(|x| x.name == "Original") {
+            // The first switch away from a desktop that was never saved keeps
+            // it as "Original", so there is always a way back.
+            s.profiles
+                .push(glasswork_core::profiles::capture(s, "Original", "star"));
         }
         glasswork_core::profiles::apply(s, &p);
         if template.unwrap_or(false) && !s.profiles.iter().any(|x| x.name == p.name) {
             s.profiles.push(p.clone());
         }
     })
+}
+
+/// Virtual desktops for the workspace indicator.
+#[tauri::command]
+pub fn desktops_get() -> glasswork_win::vdesk::Desktops {
+    glasswork_win::vdesk::read()
+}
+
+/// Switches to the desktop at `index` (0-based) with the system shortcut.
+#[tauri::command]
+pub fn desktop_switch(index: usize) -> R<()> {
+    if crate::sandbox() {
+        return Err("Switching desktops is off in sandbox mode".into());
+    }
+    let d = glasswork_win::vdesk::read();
+    if index >= d.count {
+        return Err("No such desktop".into());
+    }
+    let delta = index as i32 - d.current as i32;
+    if delta != 0 {
+        std::thread::spawn(move || glasswork_win::vdesk::switch_by(delta));
+    }
+    Ok(())
 }
 
 #[tauri::command]

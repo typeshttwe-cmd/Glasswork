@@ -1,0 +1,78 @@
+/* Desktop styles. The root carries data-style="classic" | "caelestia" |
+   "serpantinum"; these rules reshape shared surfaces in every window. Page
+   components add their own layout changes with the same selectors.
+   Tones (--tone-1..3-rgb) are set from the accent by live.svelte.ts. */
+
+:root {
+  --tone-1-rgb: var(--accent-rgb);
+  --tone-2-rgb: 191 90 242;
+  --tone-3-rgb: 48 209 88;
+}
+
+:root[data-style="caelestia"],
+:root[data-style="serpantinum"] {
+  --mono: "JetBrains Mono Variable", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+}
+
+/* ------------------------------------------------------------ Caelestia
+   Soft Material-style glass: airy, pastel, generous pill corners and a
+   delicate 1px translucent inner border. */
+:root[data-style="caelestia"] {
+  --font: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --fill: rgb(var(--tone-1-rgb) / 0.1);
+  --fill-2: rgb(var(--tone-1-rgb) / 0.17);
+  --fill-3: rgb(var(--tone-1-rgb) / 0.26);
+  --stroke: rgb(255 255 255 / 0.12);
+  --pill: 999px;
+}
+:root[data-style="caelestia"][data-theme="light"] {
+  --fill: rgb(var(--tone-1-rgb) / 0.16);
+  --fill-2: rgb(var(--tone-1-rgb) / 0.24);
+  --fill-3: rgb(var(--tone-1-rgb) / 0.34);
+}
+:root[data-style="caelestia"] .glass {
+  box-shadow:
+    var(--shadow),
+    inset 0 0 0 1px rgb(255 255 255 / calc(0.1 + 0.1 * var(--rim))),
+    inset 0 1px 0 rgb(255 255 255 / 0.18);
+}
+
+/* ---------------------------------------------------------- Serpantinum
+   Smoked obsidian glass, crisp 1px edges, 8px modular corners and
+   amber / violet / olive highlights. Numbers are set in mono. */
+:root[data-style="serpantinum"] {
+  --font: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --glass-rgb: 14 14 17;
+  --text: #ecebe6;
+  --text-2: rgb(236 235 230 / 0.62);
+  --text-3: rgb(236 235 230 / 0.38);
+  --fill: rgb(255 255 255 / 0.05);
+  --fill-2: rgb(255 255 255 / 0.09);
+  --fill-3: rgb(var(--tone-1-rgb) / 0.22);
+  --stroke: rgb(255 255 255 / 0.08);
+  --sep: rgb(255 255 255 / 0.07);
+  --pill: 6px;
+}
+:root[data-style="serpantinum"] .glass {
+  box-shadow:
+    var(--shadow),
+    inset 0 0 0 1px rgb(255 255 255 / 0.07),
+    inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+:root[data-style="serpantinum"] .glass::before {
+  opacity: 0.35;
+}
+:root[data-style="serpantinum"] .tabular,
+:root[data-style="serpantinum"] .mono {
+  font-family: var(--mono);
+  font-feature-settings: "zero";
+  letter-spacing: 0;
+}
+
+/* Sliders follow each style's tones. */
+:root[data-style="caelestia"] input[type="range"].slider::-webkit-slider-runnable-track {
+  background: linear-gradient(90deg, rgb(var(--tone-1-rgb)) var(--p), var(--fill-3) var(--p));
+}
+:root[data-style="serpantinum"] input[type="range"].slider::-webkit-slider-runnable-track {
+  background: linear-gradient(90deg, rgb(var(--tone-3-rgb)), rgb(var(--tone-1-rgb)) var(--p), var(--fill-2) var(--p));
+}

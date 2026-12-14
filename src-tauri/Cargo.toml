@@ -3,7 +3,7 @@ members = ["crates/core", "crates/win"]
 
 [package]
 name = "glasswork"
-version = "2.1.0"
+version = "2.2.0"
 description = "Glasswork: a macOS-inspired desktop suite for Windows 11"
 edition = "2021"
 license = "MIT"

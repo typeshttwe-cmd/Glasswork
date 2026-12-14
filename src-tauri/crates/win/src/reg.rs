@@ -158,3 +158,8 @@ pub fn subkeys(root: HKEY, path: &str) -> Vec<String> {
     }
     out
 }
+
+/// Raw bytes of a REG_BINARY (or any) value.
+pub fn get_binary(root: HKEY, path: &str, name: &str) -> Option<Vec<u8>> {
+    query(root, path, name).map(|(_, b)| b)
+}

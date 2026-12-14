@@ -114,6 +114,17 @@
   );
   const volIcon = $derived(live.volume?.muted || volume === 0 ? "volume-mute" : volume < 0.4 ? "volume-low" : "volume");
   const b = $derived(live.battery);
+
+  // Mini calendar (Monday first); refreshed each time the panel opens.
+  let today = $state(new Date());
+  on("control-open", () => (today = new Date()));
+  const monthName = $derived(today.toLocaleDateString(undefined, { month: "long" }));
+  const calDays = $derived.by(() => {
+    const first = new Date(today.getFullYear(), today.getMonth(), 1);
+    const lead = (first.getDay() + 6) % 7;
+    const n = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+    return [...Array(lead).fill(0), ...Array.from({ length: n }, (_, i) => i + 1)];
+  });
 </script>
 
 <div class="panel" style="--panel-w:356px">
@@ -248,11 +259,108 @@
       </div>
     {/if}
 
+    {#if has("calendar")}
+      <div class="tile cal">
+        <div class="calhead"><b>{monthName}</b><small>{today.getFullYear()}</small></div>
+        <div class="grid">
+          {#each ["M", "T", "W", "T", "F", "S", "S"] as d, i (i)}<span class="dow">{d}</span>{/each}
+          {#each calDays as d, i (i)}
+            <span class="day tabular" class:today={d === today.getDate()} class:empty={!d}>{d || ""}</span>
+          {/each}
+        </div>
+      </div>
+    {/if}
+
     {#if error}<div class="error">{error}</div>{/if}
   </div>
 </div>
 
 <style>
+  /* Caelestia: rounder, pastel tonal toggles, accent progress. */
+  :global(:root[data-style="caelestia"]) .tile {
+    border-radius: 22px;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  }
+  :global(:root[data-style="caelestia"]) .circ.on {
+    background: rgb(var(--tone-1-rgb));
+    color: #1d1b26;
+  }
+  :global(:root[data-style="caelestia"]) .prog div {
+    background: rgb(var(--tone-1-rgb));
+  }
+  :global(:root[data-style="caelestia"]) .media .art {
+    border-radius: 16px;
+  }
+  /* Serpantinum: modular 6px cards, square toggles, amber/olive marks. */
+  :global(:root[data-style="serpantinum"]) .tile {
+    border-radius: 6px;
+    background: rgb(255 255 255 / 0.04);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  }
+  :global(:root[data-style="serpantinum"]) .shortcuts button {
+    border-radius: 6px;
+  }
+  :global(:root[data-style="caelestia"]) .shortcuts button {
+    border-radius: 18px;
+  }
+  :global(:root[data-style="serpantinum"]) .circ {
+    border-radius: 5px;
+  }
+  :global(:root[data-style="serpantinum"]) .circ.on {
+    background: rgb(var(--tone-1-rgb));
+    color: #141414;
+  }
+  :global(:root[data-style="serpantinum"]) .prog div {
+    background: linear-gradient(90deg, rgb(var(--tone-3-rgb)), rgb(var(--tone-1-rgb)));
+  }
+  :global(:root[data-style="serpantinum"]) .media .art {
+    border-radius: 4px;
+  }
+  :global(:root[data-style="serpantinum"]) .t {
+    font-family: var(--mono);
+  }
+  .cal {
+    padding: 12px 14px;
+  }
+  .calhead {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .calhead small {
+    color: var(--text-3);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+    text-align: center;
+    font-size: 11.5px;
+  }
+  .dow {
+    color: var(--text-3);
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .day {
+    height: 22px;
+    line-height: 22px;
+    border-radius: 99px;
+  }
+  .day.today {
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+  }
+  :global(:root[data-style="caelestia"]) .day.today {
+    background: rgb(var(--tone-1-rgb));
+    color: #1d1b26;
+  }
+  :global(:root[data-style="serpantinum"]) .day.today {
+    border-radius: 3px;
+    color: #141414;
+  }
   .cc {
     display: flex;
     flex-direction: column;

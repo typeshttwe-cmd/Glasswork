@@ -110,6 +110,8 @@
     return `rgb(${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255} / ${s.opacity})`;
   });
 
+  // Serpantinum squares the island off into its 8px module grid.
+  const corner = (r: number) => (live.effective?.appearance.style === "serpantinum" ? Math.min(r, 9) : r);
   const size = $derived.by(() => {
     const base = s?.width ?? 190;
     if (view === "expanded") {
@@ -284,7 +286,7 @@
       class="island {s.style}"
       class:expanded
       class:dotted={live_dots && !expanded}
-      style="width:{size.w}px;height:{size.h}px;border-radius:{size.r}px;--art:{artColor};--mdur:{motion.d}s;--mease:{motion.e}{bg ? `;background:${bg}` : ''}"
+      style="width:{size.w}px;height:{size.h}px;border-radius:{corner(size.r)}px;--art:{artColor};--mdur:{motion.d}s;--mease:{motion.e}{bg ? `;background:${bg}` : ''}"
       onmouseenter={enter}
       onmouseleave={leave}
       onwheel={wheel}
@@ -571,6 +573,17 @@
       border-radius calc(var(--mdur, 0.5s) * var(--speed)) var(--mease, var(--spring)),
       box-shadow calc(0.3s * var(--speed));
     will-change: width, height;
+  }
+  :global(:root[data-style="caelestia"]) .island {
+    box-shadow:
+      0 10px 30px -10px rgb(0 0 0 / 0.45),
+      inset 0 0 0 1px rgb(var(--tone-1-rgb) / 0.22);
+  }
+  :global(:root[data-style="serpantinum"]) .island {
+    box-shadow:
+      0 10px 26px -10px rgb(0 0 0 / 0.7),
+      inset 0 0 0 1px rgb(255 255 255 / 0.08),
+      inset 0 -2px 0 rgb(var(--tone-1-rgb) / 0.7);
   }
   .island.glass {
     background: linear-gradient(180deg, rgb(48 48 56 / 0.92), rgb(18 18 22 / 0.94));

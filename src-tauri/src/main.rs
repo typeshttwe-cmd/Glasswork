@@ -276,6 +276,8 @@ fn main() {
             commands::profile_save,
             commands::profile_apply,
             commands::profile_delete,
+            commands::desktops_get,
+            commands::desktop_switch,
             commands::audio_listen,
             commands::audio_error,
             commands::games_list,

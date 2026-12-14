@@ -210,10 +210,13 @@
     if (!plateEl) return;
     const r = plateEl.getBoundingClientRect();
     const visible = shown && r.width > 2;
-    const key = visible ? `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}` : "hidden";
+    // The native blur plate takes the corner radius the current style gives
+    // the web plate, so both stay one shape.
+    const css = parseFloat(getComputedStyle(plateEl).borderTopLeftRadius) || 0;
+    const radius = Math.min(css, Math.min(r.height, r.width) / 2);
+    const key = visible ? `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)},${Math.round(radius)}` : "hidden";
     if (key === plateKey) return;
     plateKey = key;
-    const radius = Math.min(r.height, r.width) * 0.3 + 2;
     call("set_dock_plate", {
       rect: visible ? { x: r.left, y: r.top, w: r.width, h: r.height } : null,
       radius,
@@ -690,6 +693,37 @@
     -webkit-mask-composite: xor;
     mask-composite: exclude;
   }
+  /* Desktop styles. */
+  :global(:root[data-style="caelestia"]) .plate {
+    border-radius: 999px;
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.16),
+      inset 0 1px 0 rgb(255 255 255 / 0.22),
+      0 10px 30px -12px rgb(0 0 0 / 0.45);
+    background: linear-gradient(180deg, rgb(var(--tone-1-rgb) / 0.1), transparent 70%);
+  }
+  :global(:root[data-style="caelestia"]) .launcher {
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / 0.3), transparent 50%),
+      linear-gradient(160deg, rgb(var(--tone-1-rgb)), rgb(var(--tone-2-rgb)) 60%, rgb(var(--tone-3-rgb)));
+    color: #1d1b26;
+  }
+  :global(:root[data-style="serpantinum"]) .plate {
+    border-radius: 8px;
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.08),
+      0 12px 30px -12px rgb(0 0 0 / 0.7);
+    background: rgb(10 10 12 / 0.35);
+  }
+  :global(:root[data-style="serpantinum"]) .plate::before {
+    display: none;
+  }
+  :global(:root[data-style="serpantinum"]) .launcher {
+    border-radius: 6px;
+    background: linear-gradient(160deg, #2a2620, #141416);
+    color: rgb(var(--tone-1-rgb));
+    box-shadow: inset 0 0 0 1px rgb(var(--tone-1-rgb) / 0.35);
+  }
   .theme-clear .plate {
     box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.3);
   }
@@ -876,6 +910,27 @@
   }
   :global(:root[data-theme="light"]) .dot.active {
     background: rgb(0 0 0 / 0.85);
+  }
+  /* Caelestia: the front app's indicator stretches into a pastel pill. */
+  :global(:root[data-style="caelestia"]) .dot.active {
+    width: 12px;
+    margin-left: -6px;
+    border-radius: 99px;
+    background: rgb(var(--tone-1-rgb));
+  }
+  /* Serpantinum: sharp bars, amber for the app in front. */
+  :global(:root[data-style="serpantinum"]) .dot {
+    width: 8px;
+    height: 2px;
+    margin-left: -4px;
+    border-radius: 0;
+    box-shadow: none;
+    background: rgb(var(--tone-2-rgb) / 0.8);
+  }
+  :global(:root[data-style="serpantinum"]) .dot.active {
+    width: 14px;
+    margin-left: -7px;
+    background: rgb(var(--tone-1-rgb));
   }
   .left .dot {
     bottom: auto;

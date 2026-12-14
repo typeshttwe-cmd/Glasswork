@@ -16,7 +16,7 @@ use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
 fn geometry_key(s: &Settings) -> String {
     format!(
-        "{}{}|{}{}{:?}{}{}{}{}|{}{}|{}{}{}{}",
+        "{}{}|{}{}{:?}{}{}{}{}|{}{}|{}{}{}{}|{}",
         s.island.enabled,
         s.island.monitor,
         s.dock.enabled,
@@ -31,7 +31,8 @@ fn geometry_key(s: &Settings) -> String {
         s.menubar.enabled,
         s.menubar.monitor,
         s.menubar.height,
-        s.menubar.reserve_space
+        s.menubar.reserve_space,
+        s.appearance.style
     )
 }
 

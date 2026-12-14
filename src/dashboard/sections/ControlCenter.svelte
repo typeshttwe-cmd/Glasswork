@@ -16,6 +16,7 @@
     { id: "media", label: "Now Playing", desc: "Media controls for the current app" },
     { id: "battery", label: "Battery", desc: "Shown only on devices with a battery" },
     { id: "shortcuts", label: "Shortcuts", desc: "Lock, Snip, Project, Settings" },
+    { id: "calendar", label: "Calendar", desc: "This month at a glance" },
   ];
 
   const order = $derived([...d.controlCenter.tiles, ...ALL.map((a) => a.id).filter((id) => !d.controlCenter.tiles.includes(id))]);

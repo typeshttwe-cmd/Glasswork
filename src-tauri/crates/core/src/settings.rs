@@ -85,6 +85,9 @@ pub enum BlurLevel {
     Strong,
 }
 
+/// Desktop styles ("" is the classic macOS-like look).
+pub const STYLES: [&str; 3] = ["", "caelestia", "serpantinum"];
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Appearance {
@@ -117,6 +120,9 @@ pub struct Appearance {
     pub shadow: f64,
     /// 0..1: brightness of the glass rim.
     pub border: f64,
+    /// Desktop style that reshapes the menu bar, panels, Dock and widgets:
+    /// "" (classic), "caelestia" or "serpantinum".
+    pub style: String,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -152,6 +158,7 @@ impl Default for Appearance {
             tint_strength: 0.25,
             shadow: 0.6,
             border: 0.6,
+            style: String::new(),
         }
     }
 }
@@ -875,6 +882,10 @@ pub struct MenuBar {
     pub clock_24h: bool,
     /// 0..1 background opacity.
     pub opacity: f64,
+    /// Workspace (virtual desktop) indicator, in the styled bars.
+    pub show_workspaces: bool,
+    /// Compact CPU, memory and GPU readouts, in the styled bars.
+    pub show_telemetry: bool,
 }
 
 impl Default for MenuBar {
@@ -894,6 +905,8 @@ impl Default for MenuBar {
             show_seconds: false,
             clock_24h: true,
             opacity: 0.35,
+            show_workspaces: true,
+            show_telemetry: true,
         }
     }
 }
@@ -1137,6 +1150,9 @@ impl Settings {
             sanitize_widgets(&mut p.widgets);
         }
         clamp(&mut self.menubar.height, 24.0, 44.0, 30.0);
+        if !STYLES.contains(&self.appearance.style.as_str()) {
+            self.appearance.style.clear();
+        }
         clamp(&mut self.menubar.opacity, 0.0, 1.0, 0.35);
         clamp(&mut self.launchpad.icon_size, 48.0, 112.0, 72.0);
         self.launchpad.columns = self.launchpad.columns.clamp(4, 10);

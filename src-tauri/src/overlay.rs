@@ -338,7 +338,14 @@ pub fn layout(app: &AppHandle) {
             let sc = m.scale_factor();
             let (mx, my) = (m.position().x, m.position().y);
             let mw = m.size().width as i32;
-            let h = (s.menubar.height * sc).round() as i32;
+            // The styled bars float inside a taller strip (Caelestia's pill
+            // keeps a margin all round; Serpantinum's segments are taller).
+            let logical = match s.appearance.style.as_str() {
+                "caelestia" => s.menubar.height.max(30.0) + 14.0,
+                "serpantinum" => s.menubar.height.max(30.0) + 6.0,
+                _ => s.menubar.height,
+            };
+            let h = (logical * sc).round() as i32;
             let mut rect = (mx, my, mx + mw, my + h);
             if let Some(hw) = hwnd(&w) {
                 if s.menubar.reserve_space && !crate::sandbox() {

@@ -64,6 +64,11 @@ pub fn apply(s: &mut Settings, p: &DesktopProfile) {
     s.dock = p.dock.clone();
     s.dock.hide_taskbar = keep_taskbar;
     s.visualizer = p.visualizer.clone();
+    // Caelestia's control center carries a mini calendar.
+    if p.appearance.style == "caelestia" && !s.control_center.tiles.iter().any(|t| t == "calendar")
+    {
+        s.control_center.tiles.push("calendar".into());
+    }
     s.active_profile = p.name.clone();
     s.sanitize();
 }
@@ -208,7 +213,81 @@ pub fn templates(s: &Settings) -> Vec<DesktopProfile> {
         w("w-snip", "snippets", 40.0, 452.0, 356.0, 170.0, n.clone()),
     ];
 
-    let mut all = vec![minimal, productivity, gaming, music, night, work];
+    // The two desktop styles: the look comes from the matching theme, so
+    // switching the profile also reshapes the bar, panels, Dock and cards.
+    let styled_base = |name: &str, icon: &str, theme: &str| {
+        let mut tmp = s.clone();
+        crate::themes::apply_theme(&mut tmp, theme);
+        capture(&tmp, name, icon)
+    };
+    let variant = |v: &str| {
+        let v = v.to_string();
+        move |st: &mut WidgetStyle| st.variant = v
+    };
+
+    let mut caelestia = styled_base("Caelestia", "sparkles", "caelestia");
+    caelestia.widgets = vec![
+        stacked(
+            styled(
+                w("c-clock", "clock", 40.0, 80.0, 170.0, 170.0, n.clone()),
+                variant("orbit"),
+            ),
+            vec![w(
+                "c-world",
+                "worldclock",
+                0.0,
+                0.0,
+                170.0,
+                170.0,
+                n.clone(),
+            )],
+        ),
+        w("c-cal", "calendar", 226.0, 80.0, 170.0, 170.0, n.clone()),
+        w("c-player", "player", 40.0, 266.0, 356.0, 170.0, n.clone()),
+        w("c-sys", "system", 40.0, 452.0, 356.0, 170.0, n.clone()),
+        w("c-weather", "weather", 412.0, 80.0, 356.0, 170.0, n.clone()),
+    ];
+    caelestia.visualizer.scene = "radial".into();
+    caelestia.visualizer.palette = "accent".into();
+
+    let mut serpantinum = styled_base("Serpantinum", "command", "serpantinum");
+    serpantinum.widgets = vec![
+        w("s-stats", "gamestats", 40.0, 80.0, 356.0, 170.0, n.clone()),
+        w(
+            "s-eq",
+            "visualizer",
+            40.0,
+            266.0,
+            356.0,
+            170.0,
+            json!({ "scene": "matrix" }),
+        ),
+        styled(
+            w("s-player", "player", 40.0, 452.0, 356.0, 170.0, n.clone()),
+            variant("minimal"),
+        ),
+        styled(
+            w("s-clock", "clock", 412.0, 80.0, 170.0, 170.0, n.clone()),
+            variant("minimal"),
+        ),
+        w("s-net", "traffic", 598.0, 80.0, 170.0, 170.0, n.clone()),
+        w("s-drives", "drives", 412.0, 266.0, 356.0, 170.0, n.clone()),
+    ];
+    serpantinum.visualizer.scene = "matrix".into();
+    serpantinum.visualizer.palette = "custom".into();
+    serpantinum.visualizer.colors = vec!["#ffb238".into(), "#a68bff".into(), "#a3b35c".into()];
+    serpantinum.visualizer.glow = false;
+
+    let mut all = vec![
+        caelestia,
+        serpantinum,
+        minimal,
+        productivity,
+        gaming,
+        music,
+        night,
+        work,
+    ];
     for p in &mut all {
         sanitize_widgets(&mut p.widgets);
     }
@@ -246,7 +325,7 @@ mod tests {
     fn templates_have_unique_ids_and_valid_stacks() {
         let s = Settings::default();
         let t = templates(&s);
-        assert_eq!(t.len(), 6);
+        assert_eq!(t.len(), 8);
         for p in &t {
             let mut ids: Vec<String> = p.widgets.iter().flat_map(|w| w.ids()).collect();
             let n = ids.len();
@@ -258,5 +337,26 @@ mod tests {
                 .iter()
                 .all(|w| w.stack.iter().all(|m| m.stack.is_empty())));
         }
+    }
+
+    #[test]
+    fn style_templates_carry_their_style() {
+        let s = Settings::default();
+        let t = templates(&s);
+        let c = t.iter().find(|p| p.name == "Caelestia").unwrap();
+        let sp = t.iter().find(|p| p.name == "Serpantinum").unwrap();
+        assert_eq!(c.appearance.style, "caelestia");
+        assert_eq!(sp.appearance.style, "serpantinum");
+        assert_eq!(sp.visualizer.colors.len(), 3);
+        let mut d = Settings::default();
+        apply(&mut d, c);
+        assert!(d.control_center.tiles.iter().any(|t| t == "calendar"));
+        assert!(c.widgets.iter().any(|w| w.kind == "player"));
+        assert!(sp.widgets.iter().any(|w| w.kind == "visualizer"));
+        // Every other template keeps the user's own style.
+        assert!(t
+            .iter()
+            .filter(|p| p.name != "Caelestia" && p.name != "Serpantinum")
+            .all(|p| p.appearance.style.is_empty()));
     }
 }

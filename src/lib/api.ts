@@ -144,6 +144,8 @@ export type Settings = {
     tintStrength: number;
     shadow: number;
     border: number;
+    /** Desktop style: "" (classic), "caelestia" or "serpantinum". */
+    style: "" | "caelestia" | "serpantinum";
   };
   island: {
     enabled: boolean;
@@ -251,6 +253,8 @@ export type Settings = {
     showSeconds: boolean;
     clock24h: boolean;
     opacity: number;
+    showWorkspaces: boolean;
+    showTelemetry: boolean;
   };
   launchpad: {
     enabled: boolean;
@@ -370,3 +374,6 @@ export function imageUrl(path: string): string {
 export const wallpaperUrl = (bust = 0) => `http://gw.localhost/wall?b=${bust}`;
 
 export const setHitRegions = (regions: Rect[]) => call("set_hit_regions", { regions });
+
+/** Virtual desktops, for the workspace indicator. */
+export type Desktops = { count: number; current: number; names: string[] };
