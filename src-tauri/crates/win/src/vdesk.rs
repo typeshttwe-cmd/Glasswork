@@ -665,4 +665,59 @@ mod tests {
         assert!(n.count >= 1 && n.current < n.count);
         assert_eq!(n.ids.len(), n.count);
     }
+
+    /// Changes real desktops but never switches the one in front: adds a
+    /// desktop at the end, renames it, moves a test window (its handle in
+    /// GW_TEST_HWND) there and back, pins and unpins it, then removes the
+    /// desktop again. Every step checks that the active desktop and the
+    /// existing desktops are unchanged.
+    #[test]
+    #[ignore = "changes real virtual desktops; needs GW_TEST_HWND"]
+    fn native_mutations_without_switching() {
+        use super::*;
+        let hwnd: isize = std::env::var("GW_TEST_HWND")
+            .expect("GW_TEST_HWND")
+            .parse()
+            .expect("hwnd");
+        let before = read();
+        assert!(before.native);
+        struct Cleanup(usize, usize);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                // Leave the PC as it was even if an assertion failed.
+                if read().count > self.1 {
+                    let _ = remove(self.0);
+                }
+            }
+        }
+        let idx = create().expect("create");
+        let _guard = Cleanup(idx, before.count);
+        let after_create = read();
+        assert_eq!(after_create.count, before.count + 1);
+        assert_eq!(idx, before.count, "new desktop goes last");
+        assert_eq!(after_create.current, before.current, "create must not switch");
+        assert_eq!(&after_create.ids[..before.count], &before.ids[..]);
+
+        rename(idx, "GW test".into()).expect("rename");
+        assert_eq!(read().names[idx], "GW test");
+
+        move_window(hwnd, idx).expect("move there");
+        assert_eq!(window_desktop(hwnd), Some(idx));
+        assert_eq!(read().current, before.current, "move must not switch");
+
+        pin_window(hwnd, true).expect("pin");
+        assert!(is_pinned(hwnd));
+        pin_window(hwnd, false).expect("unpin");
+        assert!(!is_pinned(hwnd));
+
+        move_window(hwnd, before.current).expect("move back");
+        assert_eq!(window_desktop(hwnd), Some(before.current));
+
+        remove(idx).expect("remove");
+        let end = read();
+        assert_eq!(end.count, before.count);
+        assert_eq!(end.current, before.current);
+        assert_eq!(end.ids, before.ids);
+        assert_eq!(end.names, before.names);
+    }
 }
