@@ -34,6 +34,11 @@ pub struct Settings {
     pub profiles: Vec<crate::profiles::DesktopProfile>,
     /// Name of the profile last applied ("" when none).
     pub active_profile: String,
+    /// Desktop environment in front and the saved state of the others.
+    pub shell: crate::environments::Shell,
+    /// Shell settings of the environment in front (shortcuts, tiling,
+    /// workspaces, scheme).
+    pub mode: crate::environments::Mode,
 }
 
 impl Default for Settings {
@@ -59,6 +64,8 @@ impl Default for Settings {
             visualizer: Visualizer::default(),
             profiles: Vec::new(),
             active_profile: String::new(),
+            shell: Default::default(),
+            mode: Default::default(),
         }
     }
 }
@@ -474,6 +481,9 @@ pub struct WidgetInstance {
     /// Which face of the stack is showing: 0 is this widget, n is stack[n-1].
     #[serde(default)]
     pub active: usize,
+    /// Workspace (1-based) this widget belongs to; 0 shows it on all.
+    #[serde(default)]
+    pub workspace: u8,
 }
 
 /// Appearance overrides for one widget.
@@ -1106,6 +1116,7 @@ impl Settings {
                 seen.insert(item.id.clone());
             }
         }
+        crate::environments::sanitize(self);
         let s = &mut self.spotlight;
         s.max_results = s.max_results.clamp(3, 20);
         if s.hotkey.trim().is_empty() {

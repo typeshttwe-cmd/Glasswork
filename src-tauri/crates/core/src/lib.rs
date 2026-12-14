@@ -6,6 +6,9 @@
 
 pub mod calc;
 pub mod duration;
+pub mod environments;
+pub mod keys;
+pub mod tiling;
 pub mod extensions;
 pub mod fuzzy;
 pub mod profiles;

@@ -49,6 +49,10 @@ src-tauri/src           The app.
 | Dock plate | Native GDI window | Carries the DWM blur under the Dock, because DWM tint is invisible under a WebView2 page. |
 | `spotlight`, `control`, `launchpad`, `notifications`, `stage` | Panels | Tool windows (never in Alt+Tab); hidden when they lose focus. Built on first use. |
 | `dashboard` | Normal window | The settings app. |
+| `shellbar` | Overlay | The Caelestia or Serpantinum bar, frame, pop-outs, dashboard/sidebar drawers and toasts. Full-monitor, no focus, click-through except where it draws (`data-hit` regions). Edges reserved with hidden AppBar helper windows. |
+| `shellpanel` | Panel | The drawers that take typing: launcher, overview, clipboard, wallpapers, lock transition. Built on first use. |
+
+Desktop environments (`core::environments`) save and restore whole environments inside `settings.json`. Four app modules drive them: `shellwin.rs` (bar placement, reserved edges, drawers, switching), `workspaces.rs` (virtual desktops through `win::vdesk`, the overview), `tiler.rs` (the tiling window manager on its own thread, layouts from `core::tiling`, window events from `win::wm`) and `shortcuts.rs` (the `win::keyhook` low-level keyboard hook and the key table from `core::keys`). See [ENVIRONMENTS.md](ENVIRONMENTS.md).
 
 ## Rules that keep the desktop safe
 

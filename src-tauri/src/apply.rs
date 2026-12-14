@@ -33,7 +33,17 @@ fn geometry_key(s: &Settings) -> String {
         s.menubar.height,
         s.menubar.reserve_space,
         s.appearance.style
+    ) + &format!(
+        "|{}|{}|{}|{}|{}",
+        s.shell.environment, s.mode.bar_size, s.mode.frame, s.mode.frame_thickness, s.mode.bar_style
     )
+}
+
+/// True when Glasswork should hide the Windows taskbar: the Dock replaces
+/// it, or an environment shell does.
+pub fn taskbar_hidden_by(s: &Settings) -> bool {
+    (s.dock.enabled && s.dock.hide_taskbar)
+        || (!s.shell.environment.is_empty() && s.mode.hide_taskbar)
 }
 
 fn style_key(s: &Settings) -> String {
@@ -63,6 +73,8 @@ pub fn apply(app: &AppHandle, mut new: Settings) -> Result<Settings, String> {
     if let Err(e) = sync_windows_side(app, &old, &new) {
         errors.push(e);
     }
+    crate::tiler::settings_changed();
+    crate::shortcuts::sync(&new);
     if old.spotlight.clipboard_history != new.spotlight.clipboard_history {
         crate::services::sync_clipboard_history(app);
     }
@@ -102,7 +114,7 @@ pub fn sync_windows_side(app: &AppHandle, old: &Settings, new: &Settings) -> Res
     }
 
     // Taskbar auto-hide.
-    let want_hidden = new.dock.enabled && new.dock.hide_taskbar;
+    let want_hidden = taskbar_hidden_by(new);
     {
         let mut j = state.journal.lock();
         if want_hidden {
@@ -356,6 +368,9 @@ pub fn register_hotkeys(app: &AppHandle) -> Result<(), String> {
 pub fn restore_on_exit(app: &AppHandle) {
     let state = app.state::<AppState>();
     crate::overlay::release_menubar();
+    crate::shellwin::release();
+    crate::tiler::stop();
+    crate::shortcuts::stop();
     if !crate::sandbox() {
         if let Some(orig) = state.journal.lock().taskbar_autohide.take() {
             win::taskbar::set_autohide(orig);

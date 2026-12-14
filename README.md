@@ -2,7 +2,7 @@
 
 A macOS-inspired desktop for Windows 11: a menu bar, a Dynamic Island, a magnifying Dock with stacks, Launchpad, a Notification Center, Stage Manager window groups, about 60 Liquid Glass desktop widgets with stacks, a music visualizer, desktop profiles, a Control Center, Spotlight search and animated wallpapers, all configured from one dashboard.
 
-**What's new in 2.2:** two desktop styles, Caelestia and Serpantinum; see [CHANGELOG.md](CHANGELOG.md). Making your own widgets: [docs/WIDGET_SDK.md](docs/WIDGET_SDK.md). Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Installing and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md). How it is tested: [docs/TESTING.md](docs/TESTING.md).
+**What's new in 3.0:** three complete desktop environments (Glasswork Classic, Caelestia and Serpantinum) with real Windows virtual desktops, a tiling window manager, an overview and Win+number shortcuts; see [docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md) and [CHANGELOG.md](CHANGELOG.md). Making your own widgets: [docs/WIDGET_SDK.md](docs/WIDGET_SDK.md). Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Installing and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md). How it is tested: [docs/TESTING.md](docs/TESTING.md).
 
 Glasswork is written in Rust on [Tauri 2](https://tauri.app). Every system feature (media, volume, brightness, Wi-Fi, windows, icons, wallpaper, metrics) is read and controlled through Windows APIs in Rust; the web layer only draws. It does not patch Explorer or replace system files, and every change it makes to Windows is recorded first and undone when it quits.
 
@@ -28,6 +28,8 @@ Windows SmartScreen may warn that the installer is from an unknown publisher, be
 | **Notification Center** | `Alt+Shift+N` (changeable), or click the clock in the menu bar. |
 | **Stage Manager** | `Alt+Shift+S` (changeable). |
 | **Dashboard** | Click the tray icon, or start Glasswork again while it is running. |
+| **Desktop environment** | Dashboard › Desktop Environments: Glasswork Classic, Caelestia or Serpantinum. Each keeps its own settings; switching never closes apps. See [docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md). |
+| **Workspaces** | `Win+1`…`Win+0` go to virtual desktop 1–10, `Win+Shift+1`…`0` move the window there, `Win+Tab` opens the overview in Caelestia and Serpantinum. |
 | **Quit** | Tray menu › Quit Glasswork, or Dashboard › Startup › Quit. |
 
 ### Menu bar
@@ -160,7 +162,8 @@ Extensions cannot run code inside Glasswork. An extension that starts a program 
 | Animated wallpaper | Wallpapers › Animated | A window inside the desktop layer; removed when you quit. Nothing on disk changes. |
 | Cursors | Appearance › Cursors | Original cursor scheme recorded; restored when you clear the setting. It stays after quitting, like a wallpaper you picked. |
 | Dark mode | Control Center, Spotlight | The normal Windows setting; toggle it back any time. |
-| Reserved screen space | Menu bar › "Reserve space" (on by default) | A standard AppBar registration; removed when the menu bar is turned off or Glasswork quits. Windows also drops it if Glasswork's process ends. |
+| Window frames | Caelestia / Serpantinum tiling | Focus border colour and corner style set through DWM; put back when tiling stops or you switch to Classic. Windows on the special workspace are minimized and recorded; quitting, the watchdog or the next start shows them again. |
+| Reserved screen space | Menu bar › "Reserve space" (on by default), Caelestia and Serpantinum bars | A standard AppBar registration; removed when the menu bar is turned off or Glasswork quits. Windows also drops it if Glasswork's process ends. |
 | Startup entry | Startup › "Open Glasswork when you sign in" | `HKCU\…\Run\Glasswork`; removed when you turn it off. |
 
 The record (`restore.json`) is written before each change. A small watchdog process (`glasswork.exe --watchdog`) waits for Glasswork to exit; if it ends without cleaning up (crash, Task Manager), the watchdog shows the taskbar again right away. The next start, or `glasswork.exe --quit`, also puts everything back.
@@ -171,7 +174,7 @@ Glasswork only shows controls it can really drive. These are Windows restriction
 
 - **Other apps' notifications** are only available to packaged (MSIX) apps the user approves, so the island and Notification Center show media, timers, downloads, power and Glasswork's own alerts instead.
 - **Microphone and camera dots** read Windows' own privacy records; they are a best-effort hint, not a guarantee.
-- **Virtual desktops** cannot be switched through a public API, so Stage Manager works with window groups on the current desktop.
+- **Virtual desktops** have no public API for switching or moving windows. Glasswork uses Explorer's internal virtual desktop service on Windows 11 24H2 and later and falls back to Windows' own shortcuts elsewhere; a desktop always spans every monitor. Details in [docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md).
 - **Focus / Do not disturb, Night light, Airplane mode, Cast** have no public API; their buttons open the matching Settings page.
 - **Brightness** works for laptop panels and for external monitors with DDC/CI enabled in the monitor's own menu.
 - **Download progress** is read from partial files in the Downloads folder. Browsers do not publish the final size, so it shows activity and size so far rather than a percentage.

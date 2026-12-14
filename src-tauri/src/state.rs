@@ -31,6 +31,9 @@ pub struct Journal {
     pub taskbar_autohide: Option<bool>,
     pub wallpaper: Option<String>,
     pub cursors: Option<BTreeMap<String, String>>,
+    /// Windows the special workspace keeps minimized (shown again after a
+    /// crash by the watchdog).
+    pub hidden_windows: Vec<isize>,
 }
 
 #[derive(Debug, Clone, Serialize)]

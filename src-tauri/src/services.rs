@@ -144,7 +144,7 @@ fn fast_loop(app: AppHandle) {
             }
 
             // The menu bar names the app in front.
-            if s.menubar.enabled && tick.is_multiple_of(3) {
+            if (s.menubar.enabled || !s.shell.environment.is_empty()) && tick.is_multiple_of(3) {
                 let info = win::winlist::foreground_info();
                 let key = info
                     .as_ref()
@@ -153,7 +153,7 @@ fn fast_loop(app: AppHandle) {
                 if key != last_fg {
                     last_fg = key;
                     let v = match info {
-                        Some((_, exe, aumid, title)) => {
+                        Some((hwnd, exe, aumid, title)) => {
                             let apps = state.apps.read().clone();
                             let lower = exe.to_lowercase();
                             let name = apps
@@ -166,11 +166,12 @@ fn fast_loop(app: AppHandle) {
                                 })
                                 .map(|a| a.name.clone())
                                 .unwrap_or_else(|| crate::dock::pretty_exe_name(&exe));
-                            json!({"name": name, "exe": exe, "title": title})
+                            json!({"name": name, "exe": exe, "title": title, "hwnd": hwnd})
                         }
                         None => json!({"name": "Desktop", "exe": "", "title": ""}),
                     };
-                    let _ = app.emit_to("menubar", "foreground", v);
+                    let _ = app.emit_to("menubar", "foreground", v.clone());
+                    let _ = app.emit_to("shellbar", "foreground", v);
                 }
             }
 

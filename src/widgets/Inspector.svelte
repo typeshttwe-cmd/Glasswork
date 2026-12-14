@@ -158,6 +158,12 @@
         <label for="s-an">Animations</label>
         <button id="s-an" class="switch" class:on={st.animate} onclick={() => setStyle({ animate: !st.animate })} aria-label="Animations"></button>
       </div>
+      <div class="row col">
+        <span class="lab">Show on workspace</span>
+        <div class="seg ws-seg">
+          {#each Array.from({ length: 7 }, (_, i) => i) as n (n)}<button class:on={(w.workspace ?? 0) === n} onclick={() => call("widget_workspace", { id: w.id, workspace: n })}>{n === 0 ? "All" : n}</button>{/each}
+        </div>
+      </div>
       <button class="btn small reset" onclick={() => setStyle({ ...EMPTY, variant: st.variant })}>Reset Style</button>
     {/if}
     {#if def?.access?.length || def?.limits}

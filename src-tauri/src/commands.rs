@@ -563,6 +563,16 @@ pub fn widget_style(
     })
 }
 
+/// Shows a widget on one workspace only (1-based; 0 = every workspace).
+#[tauri::command]
+pub fn widget_workspace(app: AppHandle, id: String, workspace: u8) -> R<Settings> {
+    mutate(&app, |s| {
+        if let Some(it) = s.widgets.items.iter_mut().find(|i| i.id == id) {
+            it.workspace = workspace.min(20);
+        }
+    })
+}
+
 #[tauri::command]
 pub fn widget_hidden(app: AppHandle, id: String, hidden: bool) -> R<Settings> {
     mutate(&app, |s| {
@@ -1025,9 +1035,8 @@ pub fn desktop_switch(index: usize) -> R<()> {
     if index >= d.count {
         return Err("No such desktop".into());
     }
-    let delta = index as i32 - d.current as i32;
-    if delta != 0 {
-        std::thread::spawn(move || glasswork_win::vdesk::switch_by(delta));
+    if index != d.current {
+        std::thread::spawn(move || glasswork_win::vdesk::switch_to(index, true));
     }
     Ok(())
 }

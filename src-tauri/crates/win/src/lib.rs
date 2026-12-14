@@ -34,6 +34,8 @@ pub mod storage;
 pub mod taskbar;
 pub mod theme;
 pub mod vdesk;
+pub mod keyhook;
+pub mod wm;
 pub mod winlist;
 
 use windows::core::{HSTRING, PCWSTR};

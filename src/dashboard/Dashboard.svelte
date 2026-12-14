@@ -26,8 +26,10 @@
   import StudioSection from "./sections/Studio.svelte";
   import VisualizerSection from "./sections/Visualizer.svelte";
   import ProfilesSection from "./sections/Profiles.svelte";
+  import EnvironmentsSection from "./sections/Environments.svelte";
 
   const SECTIONS = [
+    { id: "environments", label: "Desktop Environments", icon: "monitor", color: "#30b0c7" },
     { id: "appearance", label: "Appearance", icon: "palette", color: "#0a84ff" },
     { id: "island", label: "Dynamic Island", icon: "island", color: "#1c1c1e" },
     { id: "dock", label: "Dock", icon: "dock", color: "#5e5ce6" },
@@ -214,6 +216,7 @@
           {:else if section === "studio"}<StudioSection {notify} />
           {:else if section === "visualizer"}<VisualizerSection bind:d={draft} />
           {:else if section === "profiles"}<ProfilesSection {notify} />
+          {:else if section === "environments"}<EnvironmentsSection bind:d={draft} {notify} {dirty} />
           {:else if section === "wallpapers"}<Wallpapers bind:d={draft} {rt} />
           {:else if section === "controlCenter"}<ControlCenter bind:d={draft} />
           {:else if section === "spotlight"}<Spotlight bind:d={draft} />

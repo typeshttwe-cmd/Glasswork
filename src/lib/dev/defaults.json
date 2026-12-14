@@ -174,7 +174,8 @@
           "animate": true
         },
         "hidden": false,
-        "active": 0
+        "active": 0,
+        "workspace": 0
       },
       {
         "id": "calendar",
@@ -197,7 +198,8 @@
           "animate": true
         },
         "hidden": false,
-        "active": 0
+        "active": 0,
+        "workspace": 0
       },
       {
         "id": "weather",
@@ -220,7 +222,8 @@
           "animate": true
         },
         "hidden": false,
-        "active": 0
+        "active": 0,
+        "workspace": 0
       },
       {
         "id": "system",
@@ -243,7 +246,8 @@
           "animate": true
         },
         "hidden": false,
-        "active": 0
+        "active": 0,
+        "workspace": 0
       },
       {
         "id": "todo",
@@ -266,7 +270,8 @@
           "animate": true
         },
         "hidden": false,
-        "active": 0
+        "active": 0,
+        "workspace": 0
       }
     ],
     "profiles": [],
@@ -414,5 +419,192 @@
     "opacity": 1.0
   },
   "profiles": [],
-  "activeProfile": ""
+  "activeProfile": "",
+  "shell": {
+    "environment": "",
+    "shortcuts": true,
+    "pauseInFullscreen": true,
+    "saved": {},
+    "lastWorkspace": 0
+  },
+  "mode": {
+    "binds": [
+      {
+        "keys": "Win+1",
+        "action": "workspace 1"
+      },
+      {
+        "keys": "Win+Shift+1",
+        "action": "movetoworkspace 1"
+      },
+      {
+        "keys": "Win+Alt+1",
+        "action": "movetoworkspacesilent 1"
+      },
+      {
+        "keys": "Win+2",
+        "action": "workspace 2"
+      },
+      {
+        "keys": "Win+Shift+2",
+        "action": "movetoworkspace 2"
+      },
+      {
+        "keys": "Win+Alt+2",
+        "action": "movetoworkspacesilent 2"
+      },
+      {
+        "keys": "Win+3",
+        "action": "workspace 3"
+      },
+      {
+        "keys": "Win+Shift+3",
+        "action": "movetoworkspace 3"
+      },
+      {
+        "keys": "Win+Alt+3",
+        "action": "movetoworkspacesilent 3"
+      },
+      {
+        "keys": "Win+4",
+        "action": "workspace 4"
+      },
+      {
+        "keys": "Win+Shift+4",
+        "action": "movetoworkspace 4"
+      },
+      {
+        "keys": "Win+Alt+4",
+        "action": "movetoworkspacesilent 4"
+      },
+      {
+        "keys": "Win+5",
+        "action": "workspace 5"
+      },
+      {
+        "keys": "Win+Shift+5",
+        "action": "movetoworkspace 5"
+      },
+      {
+        "keys": "Win+Alt+5",
+        "action": "movetoworkspacesilent 5"
+      },
+      {
+        "keys": "Win+6",
+        "action": "workspace 6"
+      },
+      {
+        "keys": "Win+Shift+6",
+        "action": "movetoworkspace 6"
+      },
+      {
+        "keys": "Win+Alt+6",
+        "action": "movetoworkspacesilent 6"
+      },
+      {
+        "keys": "Win+7",
+        "action": "workspace 7"
+      },
+      {
+        "keys": "Win+Shift+7",
+        "action": "movetoworkspace 7"
+      },
+      {
+        "keys": "Win+Alt+7",
+        "action": "movetoworkspacesilent 7"
+      },
+      {
+        "keys": "Win+8",
+        "action": "workspace 8"
+      },
+      {
+        "keys": "Win+Shift+8",
+        "action": "movetoworkspace 8"
+      },
+      {
+        "keys": "Win+Alt+8",
+        "action": "movetoworkspacesilent 8"
+      },
+      {
+        "keys": "Win+9",
+        "action": "workspace 9"
+      },
+      {
+        "keys": "Win+Shift+9",
+        "action": "movetoworkspace 9"
+      },
+      {
+        "keys": "Win+Alt+9",
+        "action": "movetoworkspacesilent 9"
+      },
+      {
+        "keys": "Win+0",
+        "action": "workspace 10"
+      },
+      {
+        "keys": "Win+Shift+0",
+        "action": "movetoworkspace 10"
+      },
+      {
+        "keys": "Win+Alt+0",
+        "action": "movetoworkspacesilent 10"
+      }
+    ],
+    "wm": {
+      "tiling": false,
+      "layout": "dwindle",
+      "gapsIn": 10,
+      "gapsOut": 12,
+      "ratio": 0.5,
+      "borders": false,
+      "borderColor": "",
+      "corners": "default",
+      "animate": true,
+      "rules": [
+        {
+          "field": "class",
+          "pattern": "#32770",
+          "action": "float"
+        },
+        {
+          "field": "title",
+          "pattern": "Picture-in-picture",
+          "action": "float"
+        },
+        {
+          "field": "title",
+          "pattern": "Picture in picture",
+          "action": "float"
+        },
+        {
+          "field": "exe",
+          "pattern": "calculator*",
+          "action": "float"
+        },
+        {
+          "field": "exe",
+          "pattern": "steamwebhelper.exe",
+          "action": "float"
+        }
+      ]
+    },
+    "workspaces": {
+      "names": [],
+      "shown": 5,
+      "autoCreate": true,
+      "animate": true,
+      "follow": true,
+      "restoreLast": true
+    },
+    "scheme": "dynamic",
+    "schemeLight": false,
+    "frame": false,
+    "frameThickness": 10.0,
+    "barSize": 40.0,
+    "barStyle": "modular",
+    "workspaceStyle": "pills",
+    "radius": 16.0,
+    "hideTaskbar": false,
+    "opacity": 0.86
+  }
 }

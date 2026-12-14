@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 /// Every overlay, bottom of the z-order first.
-pub const OVERLAYS: [&str; 4] = ["widgets", "menubar", "dock", "island"];
+pub const OVERLAYS: [&str; 5] = ["widgets", "menubar", "dock", "shellbar", "island"];
 
 /// Where an overlay lives in the z-order.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -144,6 +144,13 @@ fn static_label(label: &str) -> &'static str {
         .unwrap_or("widgets")
 }
 
+/// True when a panel window exists and is shown.
+pub fn panel_shown(app: &AppHandle, label: &str) -> bool {
+    app.get_webview_window(label)
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false)
+}
+
 pub fn is_visible(label: &str) -> bool {
     GEOM.lock().get(label).map(|g| g.visible).unwrap_or(false)
 }
@@ -155,6 +162,7 @@ fn enabled(s: &Settings, label: &str) -> bool {
         "island" => s.island.enabled,
         "dock" => s.dock.enabled,
         "menubar" => s.menubar.enabled,
+        "shellbar" => !s.shell.environment.is_empty(),
         _ => s.widgets.enabled,
     }
 }
@@ -173,6 +181,7 @@ pub fn reconcile(app: &AppHandle, s: &Settings) {
     };
     // A maximized window hides the desktop (widgets, wallpaper) on its monitor.
     let maxed = win::fullscreen::foreground_maximized();
+    crate::shortcuts::set_fullscreen(app, any_fs.is_some());
 
     // The animated wallpaper stops decoding while it cannot be seen.
     if s.wallpaper.mode == glasswork_core::settings::WallpaperMode::Animated {
@@ -254,8 +263,7 @@ pub fn reconcile(app: &AppHandle, s: &Settings) {
     // Explorer re-shows the taskbar now and then (Start, display changes);
     // hide it again while the Dock replaces it.
     if !crate::sandbox()
-        && s.dock.enabled
-        && s.dock.hide_taskbar
+        && crate::apply::taskbar_hidden_by(s)
         && win::taskbar::bar_shown()
         && !win::fullscreen::shell_ui_in_front()
     {
@@ -338,9 +346,15 @@ pub fn run_watchdog(pid: u32, data_dir: &std::path::Path) {
         win::taskbar::set_bar_hidden(false);
         changed = true;
     }
+    // Windows the special workspace kept minimized come back.
+    for &h in &journal.hidden_windows {
+        win::wm::show(h);
+        changed = true;
+    }
     if changed {
         let mut j = journal;
         j.taskbar_autohide = None;
+        j.hidden_windows.clear();
         if let Ok(text) = serde_json::to_string_pretty(&j) {
             let _ = std::fs::write(&path, text);
         }

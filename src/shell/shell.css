@@ -1,0 +1,18 @@
+/* Base of the environment shell pages: plain buttons and inputs. */
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+button:disabled {
+  cursor: default;
+}
+input,
+select {
+  font: inherit;
+}

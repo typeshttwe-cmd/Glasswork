@@ -59,6 +59,10 @@ Run the debug build on a **separate, never-shown Win32 desktop** with a throwawa
 | Spotlight | Units (`5 km to mi` = 3.1069 mi, `100 f in c` = 37.7778 °C), math (`2^10` = 1,024). |
 | Settings apply | Menu bar off/on round trip; windows return. |
 | Quit | `--quit` exits, no processes left, journal empty. |
+| Desktop Environments (3.0) | Classic → Caelestia → Serpantinum → Classic → Caelestia: Caelestia's own bar size and gaps come back, Classic's Dock, menu bar, island and widgets come back, `shell.saved` holds the others. Both bars render with live media, metrics and wallpaper colours. |
+| Tiling (3.0) | Three test windows on the test desktop: dwindle, master, columns and grid placements checked; float centres a window; special workspace minimizes and restores it centred. |
+| Crash recovery (3.0) | Window sent to the special workspace, app ended with `taskkill /F`, `glasswork --watchdog <pid>` restored the window and emptied `hiddenWindows`. A clean quit does the same. |
+| Workspaces (3.0) | Native virtual desktop service found on build 26200 (read-only test `vdesk::native_read`). In sandbox mode switching and moving between desktops are refused, so the user's desktops are never touched. |
 
 ## 4. Manual checks before a release (on a test account)
 
@@ -70,3 +74,7 @@ These change the real desktop, so they belong on a separate Windows user account
 4. Fullscreen game or video: overlays step aside and come back.
 5. Two monitors with different scaling: Dock, island and menu bar on the chosen display at the right size.
 6. Install over 1.0.4, then uninstall: settings migrate, the taskbar is restored, the startup entry is removed.
+7. Caelestia and Serpantinum: Win+1…4 switch desktops, Win+Shift+2 moves the active window and follows, Win+Tab opens the overview and dragging a window there moves it. Win+arrows move the focus between tiles.
+8. A fullscreen game with an environment active: shortcuts pause, the bar steps aside, nothing is re-tiled.
+9. Two monitors: each monitor tiles on its own; the bar sits on the chosen display.
+10. Switch back to Classic, then quit: the taskbar returns, the reserved edges are released, window borders and corners are back to Windows' defaults.

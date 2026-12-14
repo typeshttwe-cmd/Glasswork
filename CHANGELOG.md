@@ -2,6 +2,32 @@
 
 All notable changes to Glasswork. Versions follow [Semantic Versioning](https://semver.org).
 
+## 3.0.0 — 2026-12-14
+
+Desktop Environments: Glasswork becomes three complete desktop shells, with real Windows virtual desktops and a tiling window manager.
+
+### Desktop Environments
+- **Dashboard › Desktop Environments** switches between **Glasswork Classic**, **Caelestia** and **Serpantinum**. Each keeps its own widgets, wallpaper, theme, Dock and bars, workspaces, window manager settings, window rules and shortcuts; switching saves the one you leave and never closes apps. Reset any environment to its defaults.
+- **Caelestia**: a vertical bar on the left that flows into a rounded screen frame (reserved as screen space), workspace pills with Caelestia's stretching indicator, the active window, clock, status icons and power. Hover pop-outs for the window (live preview and actions), audio, network, Bluetooth, battery and clock. Drawers grow out of the frame with concave corners: a dashboard with Dashboard, Media, Performance and Weather tabs, a notification sidebar with quick toggles, a power menu, a volume OSD, and a launcher at the bottom with `>` commands. Material 3 colours generated from the wallpaper, or a preset.
+- **Serpantinum**: a top bar of separate modules (modular, fill or solid): launcher, morphing workspace pills, now playing with a 16-bar visualizer fed by the real audio, time and date, CPU and RAM, weather, layout, keyboard, Wi-Fi, Bluetooth, volume (scroll to change), battery and notifications. A system panel (quick actions, volume and brightness, media, notifications), an info panel (calendar, weather, resources), a power menu, a launcher card, toasts and Catppuccin-style schemes. The Glasswork Dock stays.
+- Both: overview, clipboard history, wallpaper picker (everywhere or per workspace), lock transition, group tabs above grouped windows and right-click menus on workspaces.
+
+### Real workspaces
+- Workspaces are Windows virtual desktops, driven through Explorer's virtual desktop service on Windows 11 24H2+ (with a fallback to Windows' own shortcuts): switch, create, remove, rename, per-desktop wallpaper, move windows, pin windows to every desktop.
+- **Win+1…0** go to desktops 1–10 (created when missing), **Win+Shift+1…0** move the active window and follow it, **Win+Alt+1…0** move it and stay. Glasswork's keyboard hook takes these from Explorer without opening Start, and pauses in fullscreen games.
+- **Overview** (Win+Tab in Caelestia and Serpantinum): every desktop with live window thumbnails; click to focus, drag a window to another desktop, rename, set a wallpaper, add or remove desktops, right-click for more.
+- Widgets can be shown on one workspace only. The last workspace comes back after a restart.
+
+### Tiling window manager
+- Dwindle, master-stack, columns, grid and monocle layouts per monitor, with gaps, split ratio, eased window moves, a focus border and corner style.
+- Focus and swap with Win+arrows, float, fullscreen, maximize, center, resize, grouping with tabs, a special (scratchpad) workspace, pin and close, all with editable shortcuts.
+- Window rules (program, class or title with wildcards): float, tile, ignore, pin, or open on a given workspace.
+- Drag a tiled window onto another to swap them.
+
+### Safety
+- The taskbar, reserved screen space and special-workspace windows are recorded before they change and restored on quit, on switching to Classic, by the crash watchdog and on the next start.
+- Sandbox mode never switches desktops, moves windows between desktops or locks the PC.
+
 ## 2.2.0 — 2026-12-14
 
 Two complete desktop styles, inspired by the Caelestia and Serpantinum Linux shells and rebuilt for Glasswork's glass.

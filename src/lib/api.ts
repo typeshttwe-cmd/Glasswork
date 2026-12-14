@@ -31,6 +31,65 @@ export type WidgetStyle = {
   animate: boolean;
 };
 
+export type Environment = "" | "caelestia" | "serpantinum";
+export type Bind = { keys: string; action: string };
+export type WindowRule = { field: "exe" | "class" | "title"; pattern: string; action: string };
+export type ShellMode = {
+  binds: Bind[];
+  wm: {
+    tiling: boolean;
+    layout: "dwindle" | "master" | "columns" | "grid" | "monocle";
+    gapsIn: number;
+    gapsOut: number;
+    ratio: number;
+    borders: boolean;
+    borderColor: string;
+    corners: "default" | "round" | "small" | "square";
+    animate: boolean;
+    rules: WindowRule[];
+  };
+  workspaces: { names: string[]; shown: number; autoCreate: boolean; animate: boolean; follow: boolean; restoreLast: boolean };
+  scheme: string;
+  schemeLight: boolean;
+  frame: boolean;
+  frameThickness: number;
+  barSize: number;
+  barStyle: "modular" | "fill" | "solid";
+  workspaceStyle: "pills" | "numbers" | "dots";
+  radius: number;
+  hideTaskbar: boolean;
+  opacity: number;
+};
+export type Workspaces = {
+  count: number;
+  current: number;
+  names: string[];
+  wallpapers: string[];
+  native: boolean;
+  shown: number;
+  occupied: number[];
+};
+export type WmState = {
+  on: boolean;
+  layout: string;
+  ratio: number;
+  groups: { rect: [number, number, number, number]; members: { hwnd: number; title: string }[] }[];
+  special: { count: number; shown: boolean };
+  focused: number;
+  floating: boolean;
+};
+export type OverviewWindow = {
+  hwnd: number;
+  title: string;
+  exe: string;
+  app: string;
+  frame: [number, number, number, number];
+  minimized: boolean;
+  desktop: number;
+  pinned: boolean;
+};
+export type MonitorInfo = { handle: number; full: [number, number, number, number]; work: [number, number, number, number]; primary: boolean; dpiScale: number };
+
 export type WidgetInstance = {
   id: string;
   kind: string;
@@ -45,6 +104,8 @@ export type WidgetInstance = {
   stack?: WidgetInstance[];
   /** Showing face: 0 = this widget, n = stack[n-1]. */
   active?: number;
+  /** Workspace (1-based) this widget shows on; 0 or missing = all. */
+  workspace?: number;
 };
 
 export type VisualizerScene = "bars" | "radial" | "orbit" | "wave" | "aurora" | "nebula" | "crystal" | "matrix" | "phosphor" | "liquid" | "geometry";
@@ -287,6 +348,14 @@ export type Settings = {
   visualizer: VisualizerSettings;
   profiles: DesktopProfile[];
   activeProfile: string;
+  shell: {
+    environment: Environment;
+    shortcuts: boolean;
+    pauseInFullscreen: boolean;
+    saved: Record<string, unknown>;
+    lastWorkspace: number;
+  };
+  mode: ShellMode;
 };
 
 export type MediaInfo = {

@@ -26,7 +26,9 @@
   let gesture: { id: string; mode: "move" | "resize"; sx: number; sy: number; o: Box; moved: boolean } | null = null;
 
   const minOf = (kind: string): [number, number] => defOf(kind)?.min ?? [110, 90];
-  const visible = $derived((s?.items ?? []).filter((w) => !w.hidden));
+  // Widgets pinned to a workspace show only while it is in front.
+  let workspace = $state(0);
+  const visible = $derived((s?.items ?? []).filter((w) => !w.hidden && (!w.workspace || w.workspace === workspace + 1)));
   /** The widget a stack shows right now. */
   const faceOf = (w: WidgetInstance): WidgetInstance => (w.active && w.stack?.[w.active - 1]) || w;
   const members = (w: WidgetInstance) => [w, ...(w.stack ?? [])];
@@ -171,6 +173,8 @@
   });
 
   onMount(() => {
+    call<{ current: number }>("workspaces_get").then((w) => (workspace = w.current)).catch(() => {});
+    on<{ current: number }>("workspaces", (w) => (workspace = w.current));
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointerdown", (e) => {

@@ -190,6 +190,12 @@ pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
                 "spotlight" => show_spotlight(&a),
                 "control" => show_control(&a),
                 "dashboard" => show_dashboard(&a, None),
+                "shellpanel" => {
+                    let d = crate::shellwin::current();
+                    if !d.is_empty() {
+                        crate::shellwin::open(&a, &d);
+                    }
+                }
                 _ => {
                     let a2 = a.clone();
                     let _ = a.run_on_main_thread(move || layout(&a2));
@@ -216,6 +222,8 @@ fn build(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
             "launchpad" => "Launchpad",
             "stage" => "Stage Manager",
             "menubar" => "Menu Bar",
+            "shellbar" => "Glasswork Shell",
+            "shellpanel" => "Glasswork Panels",
             other => other,
         })
         .visible(false)
@@ -253,6 +261,15 @@ fn build(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
             .skip_taskbar(true)
             .focusable(false)
             .disable_drag_drop_handler(),
+        "shellbar" => b
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focusable(false)
+            .disable_drag_drop_handler(),
+        "shellpanel" => b
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .disable_drag_drop_handler(),
         "wallpaper" => b
             .skip_taskbar(true)
             .focusable(false)
@@ -276,7 +293,7 @@ fn build(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
         match label {
             // Overlays: click-through until the pointer is over a region
             // their page reported; owned by the window manager from here on.
-            "island" | "dock" | "widgets" | "menubar" | "wallpaper" => {
+            "island" | "dock" | "widgets" | "menubar" | "wallpaper" | "shellbar" => {
                 crate::winmgr::adopt(&w, label)
             }
             "spotlight" | "control" | "notifications" | "launchpad" | "stage" => {
@@ -286,6 +303,7 @@ fn build(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
             "dashboard" => {
                 apply_panel_glass(&w, &s);
             }
+            "shellpanel" => glass::set_tool_window(h),
             _ => {}
         }
     }
@@ -444,6 +462,9 @@ pub fn layout(app: &AppHandle) {
     } else {
         set_visible(app, "widgets", false);
     }
+
+    // The environment shell (Caelestia / Serpantinum bars and frame).
+    crate::shellwin::layout(app, &covered);
 }
 
 // ------------------------------------------------------------------ plates

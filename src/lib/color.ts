@@ -6,7 +6,12 @@ export function dominantColor(src: string): Promise<string> {
   if (hit) return Promise.resolve(hit);
   return new Promise((resolve) => {
     const img = new Image();
+    // gw.localhost answers with CORS headers; without this the canvas is
+    // tainted and getImageData throws.
+    img.crossOrigin = "anonymous";
+    img.onerror = () => resolve("#ffffff");
     img.onload = () => {
+      try {
       const c = document.createElement("canvas");
       c.width = c.height = 24;
       const ctx = c.getContext("2d", { willReadFrequently: true });
@@ -27,6 +32,9 @@ export function dominantColor(src: string): Promise<string> {
       const col = `rgb(${lift(best.r)} ${lift(best.g)} ${lift(best.b)})`;
       cache.set(src, col);
       resolve(col);
+      } catch {
+        resolve("#ffffff");
+      }
     };
     img.onerror = () => resolve("#ffffff");
     img.src = src;

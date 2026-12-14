@@ -12,6 +12,10 @@ mod notices;
 mod overlay;
 mod protocol;
 mod services;
+mod shellwin;
+mod shortcuts;
+mod tiler;
+mod workspaces;
 mod spotlight;
 mod stage;
 mod state;
@@ -267,6 +271,7 @@ fn main() {
             commands::widget_config,
             commands::widget_style,
             commands::widget_hidden,
+            commands::widget_workspace,
             commands::widget_stack,
             commands::widget_unstack,
             commands::widget_stack_active,
@@ -278,6 +283,27 @@ fn main() {
             commands::profile_delete,
             commands::desktops_get,
             commands::desktop_switch,
+            workspaces::workspaces_get,
+            workspaces::workspace_go,
+            workspaces::workspace_create,
+            workspaces::workspace_remove,
+            workspaces::workspace_rename,
+            workspaces::workspace_wallpaper,
+            workspaces::window_to_workspace,
+            workspaces::overview_data,
+            workspaces::window_thumb,
+            workspaces::window_focus,
+            tiler::wm_action,
+            shortcuts::shell_action,
+            shortcuts::shortcut_actions,
+            shortcuts::shortcut_defaults,
+            shellwin::shell_open,
+            shellwin::shell_close,
+            shellwin::shell_current,
+            shellwin::shell_lock_now,
+            shellwin::environment_set,
+            shellwin::environment_reset,
+            shellwin::wallpapers_list,
             commands::audio_listen,
             commands::audio_error,
             commands::games_list,
@@ -383,6 +409,13 @@ fn main() {
                 // opening or flashing) while the Dock replaces it.
                 glasswork_win::taskbar::watch();
             }
+            tiler::start(&handle);
+            shortcuts::start(&handle);
+            workspaces::start_watch(&handle);
+            {
+                let h = handle.clone();
+                std::thread::spawn(move || workspaces::restore_last(&h));
+            }
             services::spawn(handle.clone());
             services::sync_clipboard_history(&handle);
 
@@ -443,7 +476,7 @@ fn main() {
             let label = window.label().to_string();
             match event {
                 WindowEvent::Focused(false)
-                    if matches!(label.as_str(), "spotlight" | "control" | "notifications" | "launchpad" | "stage") =>
+                    if matches!(label.as_str(), "spotlight" | "control" | "notifications" | "launchpad" | "stage" | "shellpanel") =>
                 {
                     if label == "launchpad" {
                         overlay::hide_launchpad(window.app_handle());

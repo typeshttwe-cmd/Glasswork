@@ -235,11 +235,61 @@ const handlers: Record<string, (a: any) => any> = {
     mockDesks = { ...mockDesks, current: a.index };
     setTimeout(() => emit("desktops", mockDesks), 30);
   },
+  workspaces_get: () => mockWs,
+  workspace_go: (a) => {
+    mockWs = { ...mockWs, current: a.index, count: Math.max(mockWs.count, a.index + 1) };
+    setTimeout(() => emit("workspaces", mockWs), 20);
+  },
+  shell_action: (a) => {
+    const [verb, arg] = String(a.action).split(" ");
+    if (verb === "workspace") {
+      const n = arg === "next" ? mockWs.current + 1 : arg === "prev" ? mockWs.current - 1 : +arg - 1;
+      if (n >= 0 && n < 10) handlers.workspace_go({ index: n });
+    }
+    if (verb === "layout") {
+      const L = ["dwindle", "master", "columns", "grid", "monocle"];
+      mockWm = { ...mockWm, layout: L[(L.indexOf(mockWm.layout) + 1) % L.length] };
+      emit("wm", mockWm);
+    }
+  },
+  overview_data: () => ({
+    workspaces: mockWs,
+    monitors: [{ handle: 1, full: [0, 0, 1920, 1080], work: [0, 0, 1920, 1080], primary: true, dpiScale: 1 }],
+    windows: [
+      { hwnd: 11, title: "Visual Studio Code", exe: "Code.exe", app: "Visual Studio Code", frame: [58, 20, 900, 1040], minimized: false, desktop: 0, pinned: false },
+      { hwnd: 12, title: "Microsoft Edge", exe: "msedge.exe", app: "Microsoft Edge", frame: [968, 20, 932, 515], minimized: false, desktop: 0, pinned: false },
+      { hwnd: 13, title: "Terminal", exe: "WindowsTerminal.exe", app: "Terminal", frame: [968, 545, 932, 515], minimized: false, desktop: 0, pinned: false },
+      { hwnd: 14, title: "Spotify", exe: "Spotify.exe", app: "Spotify", frame: [200, 120, 1400, 800], minimized: false, desktop: 1, pinned: false },
+      { hwnd: 15, title: "Steam", exe: "steam.exe", app: "Steam", frame: [300, 150, 1200, 760], minimized: false, desktop: 2, pinned: false },
+    ],
+  }),
+  window_thumb: () => null,
+  shell_current: () => new URLSearchParams(location.search).get("drawer") ?? "",
+  wallpapers_list: () => [],
+  clipboard_list: () => ["git push origin main", "https://github.com/caelestia-dots/shell", "Meeting at 15:30"],
+  shortcut_actions: () => [["workspace N", "Go to workspace N"], ["overview", "Workspace overview"], ["launcher", "Open the launcher"], ["togglefloating", "Float or tile the window"]],
+  shortcut_defaults: () => settings.mode.binds,
+  environment_set: (a) => {
+    settings.shell.environment = a.env;
+    if (a.env === "caelestia") Object.assign(settings.mode, { scheme: "dynamic", barSize: 48, frame: true, frameThickness: 10, radius: 25, hideTaskbar: true, workspaceStyle: "pills" });
+    if (a.env === "serpantinum") Object.assign(settings.mode, { scheme: "catppuccin-mocha", barSize: 40, barStyle: "modular", radius: 10, hideTaskbar: true, workspaceStyle: "pills", frame: false });
+    if (a.env) settings.mode.wm.tiling = true;
+    mockWm = { ...mockWm, on: !!a.env };
+    emit("wm", mockWm);
+    return changed();
+  },
   wallpaper_info: () => [{ path: "C:\\Users\\you\\Pictures\\Wallpapers\\Tahoe Dawn.jpg", width: 2560, height: 1440 }],
 };
 
 let studioList: any[] = [];
 let mockDesks = { count: 4, current: 0, names: ["", "", "", ""] };
+let mockWs = { count: 4, current: 0, names: ["", "Media", "Games", ""], wallpapers: ["", "", "", ""], native: true, shown: 5, occupied: [3, 1, 1, 0] };
+let mockWm = { on: false, layout: "dwindle", ratio: 0.5, groups: [], special: { count: 0, shown: false }, focused: 0, floating: false };
+// ?env=caelestia|serpantinum previews an environment.
+{
+  const env = new URLSearchParams(location.search).get("env");
+  if (env) setTimeout(() => handlers.environment_set({ env }), 0);
+}
 function find(id: string): any {
   for (const w of settings.widgets.items) {
     if (w.id === id) return w;
