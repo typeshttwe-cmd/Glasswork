@@ -326,7 +326,7 @@ fn dock_thickness(s: &Settings) -> f64 {
 
 /// Places every enabled overlay on its monitor and shows it.
 pub fn layout(app: &AppHandle) {
-    let s = app.state::<AppState>().settings.read().clone();
+    let s = app.state::<AppState>().live();
     // Never pop up over a fullscreen app or game: overlays on that monitor
     // start hidden, and the fullscreen guard shows them when it ends.
     let fs = if s.performance.hide_on_fullscreen {

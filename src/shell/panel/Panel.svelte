@@ -14,9 +14,12 @@
   let drawer = $state("");
   let closing = $state(false);
   let gen = $state(0);
+  let closer: ReturnType<typeof setTimeout> | undefined;
   const env = $derived(shell.env || "caelestia");
 
   function open(d: string) {
+    // Opened again while it was still fading out: stay.
+    clearTimeout(closer);
     closing = false;
     drawer = d;
     gen++;
@@ -24,7 +27,8 @@
   function close() {
     if (!drawer) return;
     closing = true;
-    setTimeout(() => {
+    clearTimeout(closer);
+    closer = setTimeout(() => {
       drawer = "";
       closing = false;
       call("shell_close").catch(() => {});
@@ -34,7 +38,9 @@
   onMount(() => {
     shell.init();
     on<{ drawer: string }>("shell-open", (p) => open(p.drawer));
+    on("shell-closing", close);
     on("shell-close", () => {
+      clearTimeout(closer);
       drawer = "";
       closing = false;
     });

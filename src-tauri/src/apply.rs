@@ -7,6 +7,7 @@
 
 use crate::overlay;
 use crate::state::AppState;
+use glasswork_core::environments;
 use glasswork_core::settings::WallpaperMode;
 use glasswork_core::Settings;
 use glasswork_win as win;
@@ -69,8 +70,11 @@ pub fn apply(app: &AppHandle, mut new: Settings) -> Result<Settings, String> {
         .save(&new)
         .map_err(|e| format!("Could not save settings: {e}"))?;
 
+    // What Windows and the overlays must match: in Windows mode, nothing.
+    let was = environments::effective(&old);
+    let now = environments::effective(&new);
     let mut errors = Vec::new();
-    if let Err(e) = sync_windows_side(app, &old, &new) {
+    if let Err(e) = sync_windows_side(app, &was, &now) {
         errors.push(e);
     }
     crate::tiler::settings_changed();
@@ -83,7 +87,7 @@ pub fn apply(app: &AppHandle, mut new: Settings) -> Result<Settings, String> {
             errors.push(e);
         }
     }
-    if geometry_key(&old) != geometry_key(&new) {
+    if geometry_key(&was) != geometry_key(&now) {
         overlay::layout(app);
     }
     if style_key(&old) != style_key(&new) {
@@ -141,8 +145,9 @@ pub fn sync_windows_side(app: &AppHandle, old: &Settings, new: &Settings) -> Res
     }
 
     // Launch at login.
-    if old.startup.launch_at_login != new.startup.launch_at_login
-        || new.startup.launch_at_login != win::session::launch_at_login()
+    if !crate::side_by_side()
+        && (old.startup.launch_at_login != new.startup.launch_at_login
+            || new.startup.launch_at_login != win::session::launch_at_login())
     {
         let exe = std::env::current_exe()
             .map(|p| p.to_string_lossy().to_string())
@@ -284,6 +289,8 @@ pub enum Hotkey {
     Launchpad,
     Notifications,
     Stage,
+    /// Windows mode and back.
+    Mode,
     Snap(crate::stage::Snap),
 }
 
@@ -291,7 +298,14 @@ pub enum Hotkey {
 /// registration and dispatch read this one table.
 pub fn hotkey_table(s: &Settings) -> Vec<(String, Hotkey, &'static str)> {
     use crate::stage::Snap;
-    let mut v = Vec::new();
+    let mut v = vec![(
+        s.shell.mode_hotkey.clone(),
+        Hotkey::Mode,
+        "Windows mode",
+    )];
+    if s.shell.windows_mode {
+        return v;
+    }
     if s.spotlight.enabled {
         v.push((s.spotlight.hotkey.clone(), Hotkey::Spotlight, "Spotlight"));
     }
@@ -371,6 +385,7 @@ pub fn restore_on_exit(app: &AppHandle) {
     crate::shellwin::release();
     crate::tiler::stop();
     crate::shortcuts::stop();
+    crate::modes::return_windows_now();
     if !crate::sandbox() {
         if let Some(orig) = state.journal.lock().taskbar_autohide.take() {
             win::taskbar::set_autohide(orig);

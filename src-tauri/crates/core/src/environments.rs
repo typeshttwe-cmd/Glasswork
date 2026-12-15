@@ -38,6 +38,13 @@ pub fn label(env: &str) -> &'static str {
 pub struct Shell {
     /// "" (Glasswork Classic), "caelestia" or "serpantinum".
     pub environment: String,
+    /// Windows mode: the plain Windows desktop. Glasswork keeps running in
+    /// the tray but shows nothing, takes no keys and moves no windows.
+    /// `environment` stays what it was, to return to.
+    pub windows_mode: bool,
+    /// Switches between Windows mode and the last desktop. A normal
+    /// system hotkey, so it works even without the keyboard hook.
+    pub mode_hotkey: String,
     /// Master switch for the shortcut layer (Win+1…0 and the rest).
     pub shortcuts: bool,
     /// Shortcuts rest while a fullscreen app or game is in front.
@@ -52,6 +59,8 @@ impl Default for Shell {
     fn default() -> Self {
         Shell {
             environment: String::new(),
+            windows_mode: false,
+            mode_hotkey: "Ctrl+Alt+Shift+W".into(),
             shortcuts: true,
             pause_in_fullscreen: true,
             saved: BTreeMap::new(),
@@ -268,6 +277,57 @@ pub fn mode_for(env: &str) -> Mode {
     }
 }
 
+impl Shell {
+    /// The desktop mode in front: "windows", "classic", "caelestia" or
+    /// "serpantinum".
+    pub fn mode(&self) -> &str {
+        if self.windows_mode {
+            "windows"
+        } else {
+            slot(&self.environment)
+        }
+    }
+}
+
+/// The settings as they apply right now. In Windows mode everything that
+/// shows on the desktop, takes keys or moves windows is off; the stored
+/// settings are not touched, so leaving Windows mode brings back exactly
+/// what was there.
+pub fn effective(s: &Settings) -> std::borrow::Cow<'_, Settings> {
+    if !s.shell.windows_mode {
+        return std::borrow::Cow::Borrowed(s);
+    }
+    let mut e = s.clone();
+    e.menubar.enabled = false;
+    e.island.enabled = false;
+    e.dock.enabled = false;
+    e.widgets.enabled = false;
+    e.shell.environment.clear();
+    e.mode.binds.clear();
+    e.mode.wm.tiling = false;
+    e.mode.hide_taskbar = false;
+    if e.wallpaper.mode == crate::settings::WallpaperMode::Animated {
+        e.wallpaper.mode = crate::settings::WallpaperMode::Unmanaged;
+    }
+    std::borrow::Cow::Owned(e)
+}
+
+/// Switches to a desktop mode ("" counts as "classic"). Returns false when
+/// it is already in front or unknown.
+pub fn set_mode(s: &mut Settings, mode: &str) -> bool {
+    let mode = if mode.is_empty() { "classic" } else { mode };
+    if !keys::MODES.contains(&mode) || s.shell.mode() == mode {
+        return false;
+    }
+    if mode == "windows" {
+        s.shell.windows_mode = true;
+        return true;
+    }
+    s.shell.windows_mode = false;
+    switch(s, if mode == "classic" { "" } else { mode });
+    true
+}
+
 /// Saves the environment in front.
 pub fn capture(s: &Settings) -> EnvState {
     EnvState {
@@ -392,6 +452,17 @@ pub fn sanitize(s: &mut Settings) {
     s.shell
         .saved
         .retain(|k, _| matches!(k.as_str(), "classic" | "caelestia" | "serpantinum"));
+    if s.shell.mode_hotkey.trim().is_empty() {
+        s.shell.mode_hotkey = Shell::default().mode_hotkey;
+    }
+    // Version 4: the Super key and Caelestia's own key table.
+    if s.version < 4 {
+        let env = s.shell.environment.clone();
+        keys::upgrade_v3(&env, &mut s.mode.binds);
+        for (k, e) in s.shell.saved.iter_mut() {
+            keys::upgrade_v3(if k == "classic" { "" } else { k }, &mut e.mode.binds);
+        }
+    }
     let fix = |m: &mut Mode| {
         m.binds
             .retain(|b| keys::parse(&b.keys).is_some() && keys::valid_action(&b.action));
@@ -483,6 +554,58 @@ mod tests {
         assert!(!switch(&mut s, "caelestia"), "already in front");
         assert!(!switch(&mut s, "plasma"), "unknown");
         assert_eq!(s.shell.saved.len(), 2);
+    }
+
+    #[test]
+    fn windows_mode_turns_everything_off_and_back() {
+        let mut s = Settings::default();
+        assert!(set_mode(&mut s, "caelestia"));
+        let before = s.clone();
+        assert!(set_mode(&mut s, "windows"));
+        assert_eq!(s.shell.mode(), "windows");
+        let e = effective(&s);
+        assert!(!e.menubar.enabled && !e.island.enabled && !e.dock.enabled && !e.widgets.enabled);
+        assert!(e.shell.environment.is_empty() && e.mode.binds.is_empty());
+        assert!(!e.mode.wm.tiling && !e.mode.hide_taskbar);
+        assert!(!set_mode(&mut s, "windows"), "already there");
+        assert!(set_mode(&mut s, "caelestia"));
+        assert_eq!(s, before, "exactly what was there");
+    }
+
+    #[test]
+    fn every_mode_change_lands_in_one_clean_state() {
+        let modes = keys::MODES;
+        for from in modes {
+            for to in modes {
+                let mut s = Settings::default();
+                set_mode(&mut s, from);
+                set_mode(&mut s, to);
+                assert_eq!(s.shell.mode(), to, "{from} -> {to}");
+                let e = effective(&s);
+                // Never two bars, never shortcuts without a desktop.
+                assert!(!(e.menubar.enabled && !e.shell.environment.is_empty()), "{from} -> {to}");
+                assert_eq!(e.mode.binds.is_empty(), to == "windows", "{from} -> {to}");
+            }
+        }
+        assert!(!set_mode(&mut Settings::default(), "plasma"));
+    }
+
+    #[test]
+    fn version_3_files_gain_the_super_key() {
+        let mut s = Settings::default();
+        switch(&mut s, "caelestia");
+        s.mode.binds = vec![Bind {
+            keys: "Win+Alt+Q".into(),
+            action: "close".into(),
+        }];
+        s.version = 3;
+        s.sanitize();
+        assert!(s.mode.binds.iter().any(|b| b.keys == "Win" && b.action == "launcher"));
+        let n = s.mode.binds.len();
+        // Removing it later is the user's choice and stays.
+        s.mode.binds.retain(|b| b.keys != "Win");
+        s.sanitize();
+        assert_eq!(s.mode.binds.len(), n - 1);
     }
 
     #[test]

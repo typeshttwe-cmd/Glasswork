@@ -2,6 +2,35 @@
 
 All notable changes to Glasswork. Versions follow [Semantic Versioning](https://semver.org).
 
+## 3.1.0 — 2026-12-15
+
+The Windows key belongs to the desktop in front, and desktops switch cleanly.
+
+### Windows (Super) key
+- In Caelestia and Serpantinum, tapping the Windows key opens and closes the launcher, and Start stays closed. Before, Glasswork only handled combinations, so Explorer still opened Start and brought the taskbar back.
+- Keyboard events also reach Glasswork while one of its own windows has the focus. They did not before, so a tap there opened Start.
+- One tap is one action, however long the key is held. Typing in apps is not touched, and Win+R, Win+E, Win+L, Win+Space, Alt+Tab and every other combination that is not in the shortcut table stay Windows' own.
+- The tap is a normal entry in the shortcut table ("Win"): the launcher, the overview, the dashboard, the Start menu or any other action, per desktop. Classic keeps Start by default.
+- Mouse and wheel shortcuts with Win held: drag moves a window, right-drag resizes it, the wheel changes workspace.
+
+### Desktop modes
+- **Windows mode**: the plain Windows desktop, with Glasswork waiting in the tray. Switch between Windows, Classic, Caelestia and Serpantinum in Dashboard › Desktop Environments, from the tray, from the launcher, with `glasswork.exe --mode <name>`, or with Ctrl+Alt+Shift+W (Windows mode and back).
+- Leaving a tiling desktop, or quitting from one, puts windows back where they were before it.
+- Glasswork notices when Explorer restarts and sets up the taskbar and the reserved edges again.
+
+### Caelestia
+- Its real key bindings (see docs/ENVIRONMENTS.md). Shortcut tables you did not change are updated; your own changes are kept.
+- The launcher opens with all apps, the most used first. Closing it gives the keyboard back to the app you came from.
+- New actions: picture-in-picture, ungroup, bring back from the special workspace, media keys, open the terminal, browser or editor.
+
+### Fixed
+- Window animations wait for each app. Before, a slow app got more moves than it could handle and went on replaying old ones for seconds, even after the desktop had changed or Glasswork had quit.
+- Tiled windows no longer tremble at the end of a move, and tiling no longer raises every window above the floating ones.
+- A window made fullscreen with the shortcut is no longer taken for a game, which made the bar flicker and paused the shortcuts.
+
+### Diagnostics
+- Dashboard › Desktop Environments shows the state of the keyboard hook, its speed, the taskbar, the reserved edges and the last key actions. Mode changes and hook problems are written to `glasswork.log`.
+
 ## 3.0.0 — 2026-12-14
 
 Desktop Environments: Glasswork becomes three complete desktop shells, with real Windows virtual desktops and a tiling window manager.

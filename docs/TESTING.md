@@ -29,6 +29,20 @@ Run the debug build on a **separate, never-shown Win32 desktop** with a throwawa
 - Window state is read with `EnumDesktopWindows` on the test desktop: visibility, rectangles, extended styles.
 - The run ends with `glasswork.exe --quit`, sent on the same desktop.
 
+### Super key, modes and tiling (3.1)
+
+These need the real keyboard, taskbar and work area, so they run on the tester's own desktop with a throwaway profile: `GLASSWORK_DATA_DIR` and `GLASSWORK_SIDE_BY_SIDE=1` (runs next to an installed copy and leaves the startup entry alone). Keys are sent with `keybd_event`; `desktop_diagnostics`, the window in front and window rectangles are read back. Always check that each mode change really happened before comparing anything.
+
+| Area | Result (debug build, one monitor) |
+| --- | --- |
+| Super key | Open and close, 10 fast taps = 10 actions, a long hold is one action, Win+R and Alt+Tab unchanged, typing unchanged, no stuck modifier, also with another Tauri app's window in front. |
+| Modes | 15 switches through every mode, three at once, the hotkey, 25 quick switches: one bar, hook, taskbar and edges as expected, every window back in its place. |
+| Windows | Focus, swap, split, fullscreen, float, Win+drag and right-drag, special workspace, workspaces, picture-in-picture, close. |
+| Ending | Quit from Caelestia: windows back, journal empty. Process killed: the watchdog brings hidden windows back. |
+| Cost | Hook about 0.09 ms per key on average, 0.27 ms at most; under 1 % of one core when idle. |
+
+Not covered: a program running as administrator in front, an Explorer restart, several monitors.
+
 ### Checked this way for 2.2
 | Area | Result |
 | --- | --- |

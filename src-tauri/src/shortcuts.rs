@@ -29,6 +29,8 @@ pub fn start(app: &AppHandle) {
     std::thread::Builder::new()
         .name("shortcuts".into())
         .spawn(move || {
+            // Media keys and volume need COM on this thread.
+            glasswork_win::com_init_mta();
             while let Ok(a) = rx.recv() {
                 run(&app, &a);
             }
@@ -42,8 +44,15 @@ fn app_handle_settings(app: &AppHandle) -> glasswork_core::settings::Settings {
 
 /// Loads the key table of the environment in front.
 pub fn sync(s: &glasswork_core::settings::Settings) {
-    keyhook::set_table(keys::table(&s.mode.binds));
-    keyhook::set_enabled(s.shell.shortcuts);
+    let live = glasswork_core::environments::effective(s);
+    let mut t = keys::table(&live.mode.binds);
+    // Glasswork's clipboard drawer is empty until its history is turned
+    // on; until then Win+V stays Windows' own clipboard.
+    let win_v = (keys::WIN, b'V' as u16);
+    if !s.spotlight.clipboard_history && t.get(&win_v).is_some_and(|a| a == "clipboard") {
+        t.remove(&win_v);
+    }
+    keyhook::configure(t, live.shell.shortcuts);
 }
 
 /// Called by the fullscreen guard: shortcuts rest during games.
@@ -57,7 +66,7 @@ pub fn run(app: &AppHandle, action: &str) {
     let mut it = action.split_whitespace();
     let verb = it.next().unwrap_or("");
     let arg = it.next().unwrap_or("");
-    let env = app.state::<AppState>().settings.read().shell.environment.clone();
+    let env = app.state::<AppState>().live().shell.environment;
     let follow = app.state::<AppState>().settings.read().mode.workspaces.follow;
     let r: Result<(), String> = match verb {
         "workspace" => match crate::workspaces::relative(arg) {
@@ -89,6 +98,22 @@ pub fn run(app: &AppHandle, action: &str) {
             crate::shellwin::lock(app);
             Ok(())
         }
+        "panels" => {
+            crate::shellwin::open(app, "dashboard");
+            crate::shellwin::open(app, "launcher");
+            Ok(())
+        }
+        "media" => glasswork_win::media::Media::new()
+            .and_then(|m| m.command(if arg == "prev" { "previous" } else { arg }, 0.0)),
+        "volume" => glasswork_win::audio::Audio::new()
+            .and_then(|mut a| a.get().and_then(|v| a.set_muted(!v.muted))),
+        "app" => glasswork_win::launch::open_app(arg),
+        "mode" => crate::modes::switch_to(app, arg).map(|_| ()),
+        "startmenu" => {
+            crate::modes::open_start();
+            Ok(())
+        }
+        "none" => Ok(()),
         _ => {
             crate::tiler::action(action);
             Ok(())

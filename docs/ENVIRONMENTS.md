@@ -1,6 +1,8 @@
 # Desktop Environments
 
-Glasswork 3 has three complete desktop shells. Pick one in **Dashboard › Desktop Environments**. From inside Caelestia or Serpantinum, the launcher's `>` commands also switch back to Glasswork Classic.
+Glasswork 3 has three complete desktop shells. Pick one in **Dashboard › Desktop Environments**. The launcher's `>` commands, the tray menu and `glasswork.exe --mode windows|classic|caelestia|serpantinum` switch too.
+
+**Windows mode** is the fourth choice: the plain Windows desktop. Every overlay, the keyboard hook, tiling, the reserved edges and the taskbar change are off; Glasswork only waits in the tray. Ctrl+Alt+Shift+W (changeable) goes to Windows mode and back to the desktop you came from.
 
 | | Glasswork Classic | Caelestia | Serpantinum |
 | --- | --- | --- | --- |
@@ -11,6 +13,7 @@ Glasswork 3 has three complete desktop shells. Pick one in **Dashboard › Deskt
 | Dock | Glasswork Dock | Off | Glasswork Dock |
 | Window manager | Windows' own | Tiling on, dwindle, gaps 10, focus border, round corners | Tiling on, master-stack 55 %, gaps 8, small corners |
 | Colours | Glasswork themes | Material 3 palette generated from the wallpaper (or a preset) | Catppuccin-style roles (Mocha, Amethyst, Tokyo Night, Gruvbox, Nord, Rosé Pine…) |
+| Windows key | Start | Launcher | Launcher |
 | Win+Tab, Win+arrows | Windows' own | Glasswork overview, focus and move | Glasswork overview, focus and move |
 
 ## What each environment keeps
@@ -26,7 +29,7 @@ Switching saves the environment you leave and restores the one you open, each wi
 
 The settings file keeps the saved environments under `shell.saved`; the active one lives in the normal settings. **Reset this environment** returns one to its built-in defaults.
 
-Switching never closes or moves apps. When an environment with tiling is left, its windows stay where they are, the focus border and corner style are removed, and windows parked on the special workspace come back.
+Switching never closes apps. When Caelestia or Serpantinum is left, also by quitting Glasswork, windows go back to where they were before it, the focus border and corner style are removed, and windows parked on the special workspace come back. Windows opened in the meantime stay where they are. After a crash, windows on the special workspace come back, but the others stay where tiling put them.
 
 ## Workspaces
 
@@ -34,7 +37,7 @@ Workspaces are real Windows virtual desktops, so Task View, Alt+Tab and Windows'
 
 - Glasswork talks to Explorer's virtual desktop service (`IVirtualDesktopManagerInternal`, the interface Task View uses) from a dedicated COM thread. It switches, creates, removes, renames, sets per-desktop wallpapers, moves windows and pins them to every desktop. The interface IDs are those of Windows 11 24H2 and later (build 26100+).
 - If that service is not available (older or future builds, Explorer restarting), Glasswork falls back to the public `IVirtualDesktopManager` and to sending Windows' own Ctrl+Win+arrow shortcut for switching. Moving windows between desktops and creating desktops are then unavailable, and the overview says so.
-- Win+1…0 go to desktops 1–10 (created when missing, if "Create missing workspaces" is on). Win+Shift+n moves the active window there and follows it, Win+Alt+n moves it and stays. Win+Ctrl+Left/Right stay Windows' own previous/next desktop, and work in every environment.
+- Win+1…0 go to desktops 1–10 (created when missing, if "Create missing workspaces" is on). In Caelestia, Win+Alt+n moves the active window there and follows it, and Win+Shift+n moves it and stays; Classic and Serpantinum have the two the other way round. Ctrl+Win+Left/Right go to the previous/next desktop in every environment.
 - The overview (Win+Tab in Caelestia and Serpantinum) shows every desktop with its windows, live thumbnails where the app paints off-screen (`PrintWindow`), drag and drop between desktops, rename, per-desktop wallpaper, add and remove.
 - Widgets can be pinned to one workspace (right-click a widget › Edit › Style › Show on workspace).
 - The last workspace is remembered and restored on the next start.
@@ -62,27 +65,42 @@ Workspaces are real Windows virtual desktops, so Task View, Alt+Tab and Windows'
 
 ## Shortcuts
 
-Shortcuts are read by a low-level keyboard hook (`WH_KEYBOARD_LL`) because Explorer owns Win+number and Win+Tab. A combination Glasswork handles is not passed on, and the Start menu does not open after it. Ctrl+Alt+Del and Win+L always stay with Windows. Shortcuts pause while a fullscreen app or game is in front (Dashboard › Desktop Environments › "Pause shortcuts in fullscreen apps"), and are off entirely when "Global workspace shortcuts" is off.
+Shortcuts are read by a low-level keyboard hook (`WH_KEYBOARD_LL`) because Explorer owns Win+number and Win+Tab. The hook only runs while the desktop in front has Win shortcuts.
 
-Defaults in Caelestia and Serpantinum (Classic has only the workspace ones):
+**The Windows key.** Windows always sees the key go down and up, so it can never get stuck. When Win is released and the tap or combination belongs to Glasswork, an unassigned key (`0xE8`) is sent first; Explorer then takes the press for a combination and leaves Start closed. A combination that is not in the table goes to Windows untouched: Win+R, Win+E, Win+I, Win+Space and so on. Win+L and Ctrl+Alt+Del always stay with Windows, and Alt+Tab is not touched.
+
+**When Windows does not let a hook see the keys**, mainly while a program running as administrator is in front, Start can still open. If it opens because of a Win tap, Glasswork closes it and opens the launcher.
+
+Shortcuts pause while a fullscreen app or game is in front (Dashboard › Desktop Environments › "Pause shortcuts in fullscreen apps"), and are off entirely when "Global workspace shortcuts" is off.
+
+Caelestia's defaults:
 
 | Keys | Action |
 | --- | --- |
-| Win+1…0 / Win+Shift+1…0 / Win+Alt+1…0 | Go to / move window and follow / move window and stay |
+| Win, Ctrl+Escape | Launcher |
+| Win+1…0 / Win+Alt+1…0 / Win+Shift+1…0 | Go to workspace / move the window and follow / move the window and stay |
+| Ctrl+Win+Left/Right, Win+PageUp/PageDown, Win+wheel | Previous / next workspace |
+| Win+Alt+PageUp/PageDown, Win+Alt+wheel, Ctrl+Win+Shift+Left/Right | Take the window to the previous / next workspace |
 | Win+Tab | Overview |
 | Win+arrows / Win+Shift+arrows | Focus / swap with the neighbour |
-| Win+Ctrl+Shift+Left/Right | Move the window to the previous/next workspace |
-| Win+Alt+F, Enter, M, C | Float, fullscreen, maximize, center |
-| Win+Alt+= / - | Grow / shrink the master area |
-| Win+Alt+L | Next layout |
-| Win+Alt+G, Tab | Group, next window in group |
-| Win+Alt+S, Shift+S | Show special workspace, send window there |
-| Win+Alt+P | Show the window on every workspace |
-| Win+Alt+Q | Close the window |
-| Win+Alt+Space, D, N, V, W | Launcher, dashboard, sidebar, clipboard, wallpapers |
-| Win+Alt+Escape | Power menu |
+| Win+drag / Win+right-drag | Move / resize a window |
+| Win+- and Win+=, Win+Alt+Left/Right | Move the split |
+| Win+F, Win+Alt+F, Win+Alt+Space | Fullscreen, maximize, float |
+| Ctrl+Win+\, Win+Alt+\ | Center, picture-in-picture |
+| Win+, / Win+U / Ctrl+Alt+Tab | Group, ungroup, next window in group |
+| Win+S, Win+Alt+S, Ctrl+Win+Shift+Down | Special workspace, send the window there, bring it back |
+| Win+P, Win+Q | Show the window on every workspace, close it |
+| Win+T, Win+W, Win+C | Terminal, browser, editor |
+| Win+A, Win+N, Win+K | Dashboard, sidebar, close the panels |
+| Win+V | Clipboard history (Windows' own while Glasswork's is off) |
+| Ctrl+Win+Space, Ctrl+Win+= and -, Win+Shift+M | Play or pause, next and previous track, mute |
+| Win+Alt+W, Win+Alt+L, Win+Alt+Escape | Wallpapers, next layout, power menu |
 
-Every binding can be changed, removed or added in Dashboard › Desktop Environments › Shortcuts.
+Serpantinum has the same Windows key and mouse shortcuts; its other bindings are listed in Dashboard › Desktop Environments › Shortcuts. Every binding can be changed, removed or added there, the Windows key on its own included. The action `none` blocks a Windows shortcut.
+
+## Diagnostics
+
+Dashboard › Desktop Environments › Diagnostics shows the mode, whether the hook is installed and answering, how long it takes per key, the last actions, the taskbar and the reserved edges. Mode changes and problems are also in `%LOCALAPPDATA%\Glasswork\glasswork.log`.
 
 ## Safety
 

@@ -79,7 +79,66 @@ pub fn set_bar_hidden(hidden: bool) {
     }
 }
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::OnceLock;
+
+/// The taskbar window last seen by `explorer_restarted`.
+static LAST_BAR: AtomicIsize = AtomicIsize::new(0);
+
+/// True once after Explorer restarted: the new taskbar knows nothing of
+/// auto-hide, hiding or reserved screen edges, so they must be set again.
+pub fn explorer_restarted() -> bool {
+    let now = unsafe {
+        FindWindowW(windows::core::w!("Shell_TrayWnd"), PCWSTR::null())
+            .map(|h| h.0 as isize)
+            .unwrap_or(0)
+    };
+    if now == 0 {
+        return false;
+    }
+    let before = LAST_BAR.swap(now, Ordering::SeqCst);
+    before != 0 && before != now
+}
+
+type StartSink = Box<dyn Fn() + Send + Sync>;
+static START_SINK: OnceLock<StartSink> = OnceLock::new();
+
+/// Calls `f` whenever the Start menu (or Search, which shares its window)
+/// comes to the front. Needs `watch`.
+pub fn on_start_menu(f: impl Fn() + Send + Sync + 'static) {
+    let _ = START_SINK.set(Box::new(f));
+}
+
+/// The Start menu or Search. On Windows 11 24H2 and later pressing Win
+/// gives the focus to the search box inside Start, which belongs to
+/// SearchHost.
+fn is_start(h: windows::Win32::Foundation::HWND) -> bool {
+    matches!(
+        crate::wm::exe_of(h).as_str(),
+        "startmenuexperiencehost.exe" | "searchhost.exe"
+    )
+}
+
+/// True while Start or Search has the focus.
+pub fn start_in_front() -> bool {
+    is_start(unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() })
+}
+
+/// Closes Start or Search if one is open. While it is, Windows gives the
+/// focus to no one else. Win closes it whatever is typed in it; Esc would
+/// only clear the text first.
+pub fn close_start() {
+    if !start_in_front() {
+        return;
+    }
+    crate::keyhook::tap_win();
+    for _ in 0..40 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        if !start_in_front() {
+            return;
+        }
+    }
+}
 
 /// Whether the taskbar should stay hidden (set by `set_bar_hidden`).
 static KEEP_HIDDEN: AtomicBool = AtomicBool::new(false);
@@ -121,6 +180,11 @@ unsafe extern "system" fn on_event(
     use windows::Win32::UI::WindowsAndMessaging::{
         EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND, OBJID_WINDOW,
     };
+    if event == EVENT_SYSTEM_FOREGROUND && is_start(h) {
+        if let Some(f) = START_SINK.get() {
+            f();
+        }
+    }
     if !KEEP_HIDDEN.load(Ordering::SeqCst) {
         return;
     }

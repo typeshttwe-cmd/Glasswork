@@ -2,7 +2,7 @@
 
 A macOS-inspired desktop for Windows 11: a menu bar, a Dynamic Island, a magnifying Dock with stacks, Launchpad, a Notification Center, Stage Manager window groups, about 60 Liquid Glass desktop widgets with stacks, a music visualizer, desktop profiles, a Control Center, Spotlight search and animated wallpapers, all configured from one dashboard.
 
-**What's new in 3.0:** three complete desktop environments (Glasswork Classic, Caelestia and Serpantinum) with real Windows virtual desktops, a tiling window manager, an overview and Win+number shortcuts; see [docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md) and [CHANGELOG.md](CHANGELOG.md). Making your own widgets: [docs/WIDGET_SDK.md](docs/WIDGET_SDK.md). Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Installing and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md). How it is tested: [docs/TESTING.md](docs/TESTING.md).
+**What's new in 3.1:** the Windows key opens the launcher in Caelestia and Serpantinum instead of Start, a Windows mode, and clean switching between desktops. **3.0:** three complete desktop environments (Glasswork Classic, Caelestia and Serpantinum) with real Windows virtual desktops, a tiling window manager, an overview and Win+number shortcuts; see [docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md) and [CHANGELOG.md](CHANGELOG.md). Making your own widgets: [docs/WIDGET_SDK.md](docs/WIDGET_SDK.md). Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Installing and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md). How it is tested: [docs/TESTING.md](docs/TESTING.md).
 
 Glasswork is written in Rust on [Tauri 2](https://tauri.app). Every system feature (media, volume, brightness, Wi-Fi, windows, icons, wallpaper, metrics) is read and controlled through Windows APIs in Rust; the web layer only draws. It does not patch Explorer or replace system files, and every change it makes to Windows is recorded first and undone when it quits.
 
@@ -28,7 +28,8 @@ Windows SmartScreen may warn that the installer is from an unknown publisher, be
 | **Notification Center** | `Alt+Shift+N` (changeable), or click the clock in the menu bar. |
 | **Stage Manager** | `Alt+Shift+S` (changeable). |
 | **Dashboard** | Click the tray icon, or start Glasswork again while it is running. |
-| **Desktop environment** | Dashboard › Desktop Environments: Glasswork Classic, Caelestia or Serpantinum. Each keeps its own settings; switching never closes apps. See [docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md). |
+| **Desktop environment** | Dashboard › Desktop Environments: Glasswork Classic, Caelestia or Serpantinum. Each keeps its own settings; switching never closes apps. **Windows mode** is the plain Windows desktop; `Ctrl+Alt+Shift+W` goes there and back. See [docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md). |
+| **Windows key** | In Caelestia and Serpantinum a tap opens the launcher, not Start. Change it per desktop in Dashboard › Desktop Environments. |
 | **Workspaces** | `Win+1`…`Win+0` go to virtual desktop 1–10, `Win+Shift+1`…`0` move the window there, `Win+Tab` opens the overview in Caelestia and Serpantinum. |
 | **Quit** | Tray menu › Quit Glasswork, or Dashboard › Startup › Quit. |
 

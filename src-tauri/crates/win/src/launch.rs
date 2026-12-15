@@ -33,6 +33,56 @@ pub fn open(target: &str, args: &str) -> Res<()> {
     execute(None, target, args)
 }
 
+/// The program Windows opens web links with.
+fn default_browser() -> Option<String> {
+    use windows::Win32::UI::Shell::{AssocQueryStringW, ASSOCF_NONE, ASSOCSTR_EXECUTABLE};
+    let mut buf = [0u16; 1024];
+    let mut len = buf.len() as u32;
+    unsafe {
+        AssocQueryStringW(
+            ASSOCF_NONE,
+            ASSOCSTR_EXECUTABLE,
+            windows::core::w!("https"),
+            windows::core::w!("open"),
+            Some(windows::core::PWSTR(buf.as_mut_ptr())),
+            &mut len,
+        )
+    }
+    .ok()
+    .ok()?;
+    let s = crate::from_wide(&buf);
+    std::path::Path::new(&s).is_file().then_some(s)
+}
+
+/// Opens one of the programs the "app" shortcut knows (`keys::APPS`).
+pub fn open_app(name: &str) -> Res<()> {
+    crate::winlist::allow_foreground();
+    match name {
+        // Windows Terminal, else the console that is always there.
+        "terminal" => open("wt.exe", "").or_else(|_| open("powershell.exe", "")),
+        "browser" => match default_browser() {
+            Some(exe) => open(&exe, ""),
+            None => open("msedge.exe", ""),
+        },
+        "editor" => {
+            let code = [
+                r"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe",
+                r"%ProgramFiles%\Microsoft VS Code\Code.exe",
+                r"%LOCALAPPDATA%\Programs\VSCodium\VSCodium.exe",
+                r"%ProgramFiles%\VSCodium\VSCodium.exe",
+            ]
+            .iter()
+            .map(|p| expand_env(p))
+            .find(|p| std::path::Path::new(p).is_file());
+            open(code.as_deref().unwrap_or("notepad.exe"), "")
+        }
+        "files" => open("explorer.exe", ""),
+        "sound" => open("ms-settings:sound", ""),
+        "taskmanager" => open("taskmgr.exe", ""),
+        other => Err(format!("Unknown app {other}")),
+    }
+}
+
 /// Opens Explorer with `path` selected.
 pub fn reveal(path: &str) -> Res<()> {
     execute(

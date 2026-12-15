@@ -17,8 +17,15 @@ use glasswork_core::environments;
 use glasswork_win::appbar;
 use parking_lot::Mutex;
 use serde_json::json;
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
+/// Counts every open and close, so a delayed close never hits a drawer
+/// that was opened again in the meantime.
+static TURN: AtomicU64 = AtomicU64::new(0);
+/// The app window that had the keyboard before a drawer opened.
+static BEFORE: AtomicIsize = AtomicIsize::new(0);
 static OPEN: Mutex<String> = Mutex::new(String::new());
 static RESERVED: Mutex<Option<((i32, i32, i32, i32), [i32; 4])>> = Mutex::new(None);
 
@@ -30,7 +37,7 @@ fn shell_monitor(app: &AppHandle) -> Option<tauri::Monitor> {
 
 /// Places (or hides) the bar overlay and reserves its edges.
 pub fn layout(app: &AppHandle, covered: &dyn Fn(&tauri::Monitor) -> bool) {
-    let s = app.state::<AppState>().settings.read().clone();
+    let s = app.state::<AppState>().live();
     let env = s.shell.environment.as_str();
     if env.is_empty() {
         release();
@@ -64,6 +71,32 @@ pub fn layout(app: &AppHandle, covered: &dyn Fn(&tauri::Monitor) -> bool) {
     } else {
         crate::winmgr::set_visible(app, "shellbar", true);
     }
+    prewarm(app);
+}
+
+/// Builds the drawer window ahead of time, so the first Super press opens
+/// the launcher as fast as every later one.
+fn prewarm(app: &AppHandle) {
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    if app.get_webview_window("shellpanel").is_some() || STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(700));
+        ensure(&app, "shellpanel");
+        STARTED.store(false, Ordering::SeqCst);
+    });
+}
+
+/// The edges reserved right now (left, top, right, bottom, physical px).
+pub fn reserved() -> Option<[i32; 4]> {
+    RESERVED.lock().map(|(_, sizes)| sizes)
+}
+
+/// Explorer restarted and dropped every reservation: register again.
+pub fn forget_reserved() {
+    *RESERVED.lock() = None;
 }
 
 /// Gives the reserved edges back.
@@ -89,9 +122,18 @@ pub fn open(app: &AppHandle, drawer: &str) {
         *o == drawer && crate::winmgr::panel_shown(app, "shellpanel")
     };
     if same {
-        close(app);
+        dismiss(app);
         return;
     }
+    show(app, drawer);
+}
+
+/// Opens a typing drawer, or leaves it open.
+pub fn show(app: &AppHandle, drawer: &str) {
+    if app.state::<AppState>().settings.read().shell.windows_mode {
+        return;
+    }
+    TURN.fetch_add(1, Ordering::SeqCst);
     let Some(w) = ensure(app, "shellpanel") else {
         *OPEN.lock() = drawer.to_string();
         return;
@@ -104,18 +146,52 @@ pub fn open(app: &AppHandle, drawer: &str) {
     let _ = w.set_size(tauri::PhysicalSize::new(m.size().width, m.size().height));
     let _ = sc;
     let _ = app.emit_to("shellpanel", "shell-open", json!({ "drawer": drawer }));
+    glasswork_win::taskbar::close_start();
+    let front = glasswork_win::wm::foreground();
+    // From one drawer to the next, the app behind them stays the same.
+    if w.hwnd().is_ok_and(|h| h.0 as isize != front) {
+        BEFORE.store(front, Ordering::SeqCst);
+    }
     let _ = w.show();
-    let _ = w.set_focus();
     if let Ok(h) = w.hwnd() {
-        glasswork_win::glass::set_tool_window(h.0 as isize);
+        let h = h.0 as isize;
+        glasswork_win::glass::set_tool_window(h);
+        if !glasswork_win::winlist::focus_own(h) {
+            log::warn!("{drawer}: Windows refused the keyboard focus");
+            let _ = w.set_focus();
+        }
     }
 }
 
+/// Closes the drawer with its animation. The page asks for the real close
+/// when that ends; if it does not answer, the window is closed anyway.
+fn dismiss(app: &AppHandle) {
+    OPEN.lock().clear();
+    let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
+    let _ = app.emit_to("shellpanel", "shell-closing", ());
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(450));
+        if TURN.load(Ordering::SeqCst) == turn && crate::winmgr::panel_shown(&app, "shellpanel") {
+            close(&app);
+        }
+    });
+}
+
 pub fn close(app: &AppHandle) {
+    TURN.fetch_add(1, Ordering::SeqCst);
     OPEN.lock().clear();
     if let Some(w) = app.get_webview_window("shellpanel") {
         let _ = app.emit_to("shellpanel", "shell-close", ());
+        let had_focus = w.is_focused().unwrap_or(false);
         let _ = w.hide();
+        // The keyboard goes back to the app it came from, unless something
+        // else (an app just launched) has taken it by now.
+        let before = BEFORE.swap(0, Ordering::SeqCst);
+        let app_window = glasswork_win::wm::describe(before);
+        if had_focus && app_window.is_some_and(|w| !w.other_desktop && !w.minimized) {
+            glasswork_win::winlist::activate(before, false);
+        }
     }
 }
 
@@ -126,7 +202,7 @@ pub fn current() -> String {
 
 /// Locks the PC; the shells play their lock transition first.
 pub fn lock(app: &AppHandle) {
-    let env = app.state::<AppState>().settings.read().shell.environment.clone();
+    let env = app.state::<AppState>().live().shell.environment;
     if env.is_empty() {
         lock_now();
     } else {
@@ -174,17 +250,7 @@ pub async fn environment_set(app: AppHandle, env: String) -> Result<glasswork_co
     if !environments::ENVIRONMENTS.contains(&env.as_str()) {
         return Err("Unknown environment".into());
     }
-    let mut s = app.state::<AppState>().settings.read().clone();
-    if s.shell.environment == env {
-        return Ok(s);
-    }
-    let _ = app.emit("environment-leaving", &env);
-    close(&app);
-    std::thread::sleep(std::time::Duration::from_millis(260));
-    environments::switch(&mut s, &env);
-    let s = crate::apply::apply(&app, s)?;
-    let _ = app.emit("environment", &env);
-    Ok(s)
+    crate::modes::switch_to(&app, &env)
 }
 
 /// Forgets an environment's own settings (it starts fresh next time).

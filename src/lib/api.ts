@@ -32,6 +32,34 @@ export type WidgetStyle = {
 };
 
 export type Environment = "" | "caelestia" | "serpantinum";
+export type DesktopMode = "windows" | "classic" | "caelestia" | "serpantinum";
+export type Diagnostics = {
+  version: string;
+  mode: DesktopMode;
+  hook: {
+    installed: boolean;
+    enabled: boolean;
+    paused: boolean;
+    ownsSuper: boolean;
+    events: number;
+    handled: number;
+    superTaps: number;
+    averageUs: number;
+    slowestUs: number;
+    reinstalls: number;
+    installFailures: number;
+    recent: { at: number; action: string }[];
+  };
+  shortcuts: number;
+  taskbar: { shown: boolean; autohide: boolean; wantHidden: boolean; startOpen: boolean };
+  fullscreen: boolean;
+  overlays: string[];
+  reserved: [number, number, number, number] | null;
+  panelReady: boolean;
+  tiling: boolean;
+  hiddenWindows: number;
+  log: string;
+};
 export type Bind = { keys: string; action: string };
 export type WindowRule = { field: "exe" | "class" | "title"; pattern: string; action: string };
 export type ShellMode = {
@@ -350,6 +378,9 @@ export type Settings = {
   activeProfile: string;
   shell: {
     environment: Environment;
+    /** Windows mode: the plain Windows desktop, environment kept for later. */
+    windowsMode: boolean;
+    modeHotkey: string;
     shortcuts: boolean;
     pauseInFullscreen: boolean;
     saved: Record<string, unknown>;

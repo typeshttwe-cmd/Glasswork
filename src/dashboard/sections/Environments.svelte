@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Desktop Environments: Glasswork Classic, Caelestia and Serpantinum.
+  // Desktop modes: Windows, Glasswork Classic, Caelestia and Serpantinum.
   // Each keeps its own settings, Dock and panels, widgets, wallpaper,
   // workspaces, window manager and shortcuts; switching saves the one you
   // leave and never closes apps.
-  import { call, type Bind, type Environment, type Settings, type WindowRule } from "../../lib/api";
+  import { call, type Bind, type DesktopMode, type Diagnostics, type Environment, type Settings, type WindowRule } from "../../lib/api";
   import { live } from "../../lib/live.svelte";
   import Icon from "../../lib/Icon.svelte";
   import { SCHEMES, palette } from "../../lib/scheme";
@@ -15,25 +15,29 @@
 
   let { d = $bindable(), notify, dirty }: { d: Settings; notify: (t: string, k?: "ok" | "error" | "info") => void; dirty: boolean } = $props();
 
-  const ENVS: { id: Environment; name: string; tag: string; desc: string }[] = [
-    { id: "", name: "Glasswork Classic", tag: "macOS-style", desc: "Dock, menu bar, Dynamic Island, widgets and Spotlight over the Windows desktop." },
+  const ENVS: { id: DesktopMode; name: string; tag: string; desc: string }[] = [
+    { id: "windows", name: "Windows", tag: "Plain desktop", desc: "The normal Windows desktop: taskbar, Start and every Windows shortcut. Glasswork waits in the tray." },
+    { id: "classic", name: "Glasswork Classic", tag: "macOS-style", desc: "Dock, menu bar, Dynamic Island, widgets and Spotlight over the Windows desktop." },
     { id: "caelestia", name: "Caelestia", tag: "Material You · tiling", desc: "Vertical side bar in a rounded screen frame, dwindle tiling, dashboard, sidebar, launcher and overview, colours from your wallpaper." },
     { id: "serpantinum", name: "Serpantinum", tag: "Modular · Catppuccin", desc: "Top bar of floating modules with media visualizer, master-stack tiling, system and info panels, Dock and a mono type style." },
   ];
   const active = $derived((live.settings?.shell.environment ?? "") as Environment);
-  let switching = $state<Environment | null>(null);
+  const windowsMode = $derived(live.settings?.shell.windowsMode ?? false);
+  const mode = $derived<DesktopMode>(windowsMode ? "windows" : active || "classic");
+  const nameOf = (m: DesktopMode) => ENVS.find((e) => e.id === m)?.name;
+  let switching = $state<DesktopMode | null>(null);
   let query = $state("");
 
-  async function switchTo(env: Environment) {
-    if (env === active || switching !== null) return;
+  async function switchTo(to: DesktopMode) {
+    if (to === mode || switching !== null) return;
     if (dirty) {
       notify("Apply or revert your changes first: switching saves the environment you leave.", "info");
       return;
     }
-    switching = env;
+    switching = to;
     try {
-      await call("environment_set", { env });
-      notify(`Switched to ${ENVS.find((e) => e.id === env)?.name}`, "ok");
+      await call("mode_set", { mode: to });
+      notify(`Switched to ${nameOf(to)}`, "ok");
     } catch (e) {
       notify(String(e), "error");
     } finally {
@@ -42,7 +46,7 @@
   }
 
   async function reset() {
-    if (!confirm(`Reset ${ENVS.find((e) => e.id === active)?.name} to its defaults? Its saved widgets, shortcuts and window rules are replaced.`)) return;
+    if (!confirm(`Reset ${nameOf(active || "classic")} to its defaults? Its saved widgets, shortcuts and window rules are replaced.`)) return;
     try {
       await call("environment_reset", { env: active });
       notify("Environment reset", "ok");
@@ -62,10 +66,45 @@
     const hit = actions.find(([k]) => k === a) ?? actions.find(([k]) => k.split(" ")[0] === verb && /[A-Z]/.test(k.split(" ")[1] ?? ""));
     return hit ? hit[1].replace(/\bN\b/, arg ?? "N").replace(/left\/right\/up\/down/, arg ?? "") : "Unknown action";
   };
-  const validKeys = (k: string) => /\+/.test(k) && /^((win|super|meta|ctrl|control|alt|shift)\s*\+\s*)+\S+$/i.test(k.trim());
+  // "Win" alone is the Super key pressed and released by itself.
+  const validKeys = (k: string) => /^(win|super|meta)$/i.test(k.trim()) || /^((win|super|meta|ctrl|control|alt|shift)\s*\+\s*)+\S+$/i.test(k.trim());
   async function resetBinds() {
     d.mode.binds = await call<Bind[]>("shortcut_defaults", { env: active });
   }
+  // ------------------------------------------------------------- Super key
+  const isSuper = (b: Bind) => /^(win|super|meta)$/i.test(b.keys.trim());
+  const superAction = $derived((d.mode?.binds ?? []).find(isSuper)?.action ?? "");
+  function setSuper(a: string) {
+    const rest = d.mode.binds.filter((b) => !isSuper(b));
+    d.mode.binds = a ? [{ keys: "Win", action: a }, ...rest] : rest;
+  }
+
+  // ----------------------------------------------------------- diagnostics
+  let diag = $state<Diagnostics | null>(null);
+  let diagOpen = $state(false);
+  $effect(() => {
+    if (!diagOpen) return;
+    const read = () => call<Diagnostics>("desktop_diagnostics").then((v) => (diag = v)).catch(() => {});
+    read();
+    const t = setInterval(read, 1000);
+    return () => clearInterval(t);
+  });
+  const checks = $derived.by(() => {
+    if (!diag) return [];
+    const { hook: h, taskbar: t } = diag;
+    const off = diag.mode === "windows" || !d.shell.shortcuts;
+    return [
+      { ok: h.installed !== off, name: "Keyboard hook", value: h.installed ? (h.paused ? "Paused (fullscreen app)" : "Running") : off ? "Off" : "Not installed" },
+      { ok: true, name: "Super key", value: h.ownsSuper && h.enabled ? `Glasswork (${h.superTaps} taps)` : "Windows (Start)" },
+      { ok: h.slowestUs < 50_000, name: "Time added per key", value: h.events ? `${h.averageUs.toFixed(0)} µs average, ${(h.slowestUs / 1000).toFixed(1)} ms slowest` : "No keys yet" },
+      { ok: h.installFailures === 0, name: "Hook restarts", value: `${h.reinstalls}${h.installFailures ? `, ${h.installFailures} failed` : ""}` },
+      { ok: t.shown !== t.wantHidden || t.startOpen, name: "Windows taskbar", value: t.shown ? "Visible" : "Hidden" },
+      { ok: true, name: "Glasswork windows", value: diag.overlays.join(", ") || "None" },
+      { ok: true, name: "Reserved edges", value: diag.reserved ? diag.reserved.map((v) => `${v}`).join(" / ") + " px" : "None" },
+      { ok: true, name: "Tiling", value: diag.tiling ? "On" : "Off" },
+    ];
+  });
+
   const addBind = () => (d.mode.binds = [...d.mode.binds, { keys: "Win+Alt+", action: "launcher" }]);
   const delBind = (i: number) => (d.mode.binds = d.mode.binds.filter((_, k) => k !== i));
 
@@ -87,27 +126,32 @@
   };
 </script>
 
-<Group title="Desktop environment" note="Each environment is a complete desktop shell with its own settings. Switching keeps every app running; the one you leave is saved and comes back exactly as it was.">
+<Group title="Desktop mode" note="Each mode is a complete desktop with its own settings. Switching keeps every app running; the one you leave is saved and comes back exactly as it was.">
   <div class="envs">
     {#each ENVS as e (e.id)}
-      <button class="env" class:on={active === e.id} disabled={switching !== null} onclick={() => switchTo(e.id)}>
-        <div class="pv pv-{e.id || 'classic'}">
+      <button class="env" class:on={mode === e.id} disabled={switching !== null} onclick={() => switchTo(e.id)}>
+        <div class="pv pv-{e.id}">
           {#if e.id === "caelestia"}
             <i class="c-bar"><b></b><b class="a"></b><b></b><b></b></i><i class="c-hole"><i class="t1"></i><i class="t2"></i><i class="t3"></i></i>
           {:else if e.id === "serpantinum"}
             <i class="s-top"><b></b><b class="w"></b><b class="m"></b><b class="c"></b><b class="r"></b></i><i class="s-t1"></i><i class="s-t2"></i><i class="s-t3"></i><i class="s-dock"></i>
+          {:else if e.id === "windows"}
+            <i class="w-win"></i><i class="w-bar"><b></b><b></b><b></b><b></b></i>
           {:else}
             <i class="k-menu"></i><i class="k-win"></i><i class="k-island"></i><i class="k-dock"></i>
           {/if}
         </div>
         <div class="et">
           <b>{e.name}</b>
-          <span class="tag">{switching === e.id ? "Switching…" : active === e.id ? "Active" : e.tag}</span>
+          <span class="tag">{switching === e.id ? "Switching…" : mode === e.id ? "Active" : e.tag}</span>
         </div>
         <small>{e.desc}</small>
       </button>
     {/each}
   </div>
+  <Row label="Windows mode shortcut" desc="Switches to the plain Windows desktop and back, from anywhere.">
+    <input class="field small wide" bind:value={d.shell.modeHotkey} />
+  </Row>
   <Row label="Global workspace shortcuts" desc="Win+1…0, Win+Shift+1…0 and the rest of the key table. Off leaves every Win shortcut to Windows.">
     <Toggle bind:value={d.shell.shortcuts} />
   </Row>
@@ -116,7 +160,11 @@
   </Row>
 </Group>
 
-{#if active && d.mode}
+{#if windowsMode}
+  <Group title="Windows mode" note="Glasswork shows nothing, takes no keys and moves no windows. Pick another mode above to change its settings.">
+    <Row label="Desktop to return to"><span class="what">{nameOf(active || "classic")}</span></Row>
+  </Group>
+{:else if active && d.mode}
   <Group title="Appearance" note={active === "caelestia" ? "Caelestia draws a vertical bar on the left and a rounded frame around the screen; apps are kept inside it." : "Serpantinum draws a bar of modules at the top; the Dock stays at the bottom."}>
     <Row label="Colour scheme" stack>
       <div class="schemes">
@@ -198,7 +246,17 @@
     </Row>
   </Group>
 
-  <Group title="Shortcuts" note="Combinations need at least one modifier (Win, Ctrl, Alt, Shift). Glasswork's shortcuts win over Windows' while this environment runs; Ctrl+Alt+Del and Win+L always stay with Windows.">
+  <Group title="Shortcuts" note="Combinations need at least one modifier (Win, Ctrl, Alt, Shift); LMB, RMB, MMB, WheelUp and WheelDown are the mouse. The action none blocks one of Windows' own shortcuts. Glasswork's shortcuts win over Windows' while this environment runs; Ctrl+Alt+Del and Win+L always stay with Windows.">
+    <Row label="Super key" desc="What pressing and releasing the Windows key on its own does.">
+      <select class="field" value={superAction} onchange={(e) => setSuper((e.currentTarget as HTMLSelectElement).value)}>
+        <option value="launcher">Launcher</option>
+        <option value="overview">Overview</option>
+        <option value="dashboard">Dashboard</option>
+        <option value="none">Nothing</option>
+        <option value="">Windows Start menu</option>
+        {#if superAction && !["launcher", "overview", "dashboard", "none"].includes(superAction)}<option value={superAction}>{describe(superAction)}</option>{/if}
+      </select>
+    </Row>
     <div class="sc-head">
       <input class="field" placeholder="Filter shortcuts" bind:value={query} />
       <button class="btn" onclick={addBind}><Icon name="plus" size={13} /> Add</button>
@@ -232,10 +290,96 @@
   </Group>
 {/if}
 
+<Group title="Diagnostics" note="Live state of the desktop integration. No keys are ever recorded, only which shortcuts ran.">
+  <Row label="Show diagnostics"><Toggle bind:value={diagOpen} /></Row>
+  {#if diagOpen && diag}
+    <div class="diag">
+      {#each checks as c (c.name)}
+        <span class="dot" class:bad={!c.ok}></span><span>{c.name}</span><span class="what">{c.value}</span>
+      {/each}
+    </div>
+    <div class="recent">
+      {#each diag.hook.recent.slice(0, 8) as r (r.at + r.action)}
+        <span>{new Date(r.at).toLocaleTimeString()} <b>{r.action}</b></span>
+      {:else}
+        <span>No shortcut has run yet.</span>
+      {/each}
+    </div>
+    <Row label="Log file" desc={diag.log}>
+      <button class="btn" onclick={() => call("reveal_path", { path: diag?.log })}>Show</button>
+    </Row>
+  {/if}
+</Group>
+
 <style>
+  .diag {
+    display: grid;
+    grid-template-columns: 10px 190px 1fr;
+    gap: 7px 10px;
+    align-items: center;
+    padding: 10px 14px;
+    font-size: 12.5px;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 99px;
+    background: #30d158;
+  }
+  .dot.bad {
+    background: #ff453a;
+  }
+  .recent {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding: 4px 14px 12px;
+    font-size: 11.5px;
+    color: var(--text-2, rgb(128 128 128));
+  }
+  .pv-windows {
+    background: linear-gradient(150deg, #0a4fa8, #4cb4ff);
+  }
+  .w-win {
+    left: 22%;
+    top: 16px;
+    width: 56%;
+    height: 62px;
+    border-radius: 5px;
+    background: rgb(255 255 255 / 0.88);
+  }
+  .w-bar {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 13px;
+    background: rgb(240 244 250 / 0.92);
+  }
+  .w-bar b {
+    top: 3px;
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+    background: #2f6fd0;
+  }
+  .w-bar b:nth-child(1) {
+    left: calc(50% - 19px);
+  }
+  .w-bar b:nth-child(2) {
+    left: calc(50% - 8px);
+  }
+  .w-bar b:nth-child(3) {
+    left: calc(50% + 3px);
+  }
+  .w-bar b:nth-child(4) {
+    left: calc(50% + 14px);
+  }
+  .field.small.wide {
+    width: 170px;
+  }
   .envs {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: 12px;
     padding: 14px;
   }

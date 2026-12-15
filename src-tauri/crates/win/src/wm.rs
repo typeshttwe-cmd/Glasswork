@@ -18,6 +18,7 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 fn hwnd(h: isize) -> HWND {
@@ -76,7 +77,7 @@ fn class(h: HWND) -> String {
     String::from_utf16_lossy(&buf[..n.max(0) as usize])
 }
 
-fn exe_of(h: HWND) -> String {
+pub(crate) fn exe_of(h: HWND) -> String {
     use windows::core::PWSTR;
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::*;
@@ -259,23 +260,52 @@ pub fn monitor_index(mons: &[Monitor], f: (i32, i32, i32, i32)) -> usize {
         .unwrap_or(0)
 }
 
+/// The invisible resize border around a window's visible frame (left, top,
+/// right, bottom). Only right while the window stands still: the two
+/// rectangles it comes from are updated at different moments.
+pub fn insets(h: isize) -> (i32, i32, i32, i32) {
+    let mut outer = RECT::default();
+    unsafe {
+        if GetWindowRect(hwnd(h), &mut outer).is_err() {
+            return (0, 0, 0, 0);
+        }
+    }
+    frame(h).map_or((0, 0, 0, 0), |f| {
+        (
+            f.0 - outer.left,
+            f.1 - outer.top,
+            outer.right - f.2,
+            outer.bottom - f.3,
+        )
+    })
+}
+
 /// Moves a window's visible frame to a rectangle (physical px). Restores a
 /// maximized window first. Asynchronous: never waits for the app.
 pub fn place(h: isize, x: i32, y: i32, w: i32, hgt: i32) {
+    set_frame(h, x, y, w, hgt, insets(h), SWP_ASYNCWINDOWPOS);
+}
+
+/// `place` with the border measured beforehand, returning only after the app
+/// has handled the move. For moving a window several times in a row, on a
+/// thread that may wait: a hung app holds it until it recovers.
+pub fn place_and_wait(h: isize, x: i32, y: i32, w: i32, hgt: i32, inset: (i32, i32, i32, i32)) {
+    set_frame(h, x, y, w, hgt, inset, SET_WINDOW_POS_FLAGS(0));
+}
+
+fn set_frame(
+    h: isize,
+    x: i32,
+    y: i32,
+    w: i32,
+    hgt: i32,
+    (dl, dt, dr, db): (i32, i32, i32, i32),
+    how: SET_WINDOW_POS_FLAGS,
+) {
     let hw = hwnd(h);
     unsafe {
         if IsZoomed(hw).as_bool() {
             let _ = ShowWindowAsync(hw, SW_RESTORE);
-        }
-        let mut outer = RECT::default();
-        let (mut dl, mut dt, mut dr, mut db) = (0, 0, 0, 0);
-        if GetWindowRect(hw, &mut outer).is_ok() {
-            if let Some(f) = frame(h) {
-                dl = f.0 - outer.left;
-                dt = f.1 - outer.top;
-                dr = outer.right - f.2;
-                db = outer.bottom - f.3;
-            }
         }
         let _ = SetWindowPos(
             hw,
@@ -284,7 +314,7 @@ pub fn place(h: isize, x: i32, y: i32, w: i32, hgt: i32) {
             y - dt,
             w + dl + dr,
             hgt + dt + db,
-            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | how,
         );
     }
 }
@@ -320,6 +350,123 @@ pub fn toggle_maximize(h: isize) {
     unsafe {
         let z = IsZoomed(hwnd(h)).as_bool();
         let _ = ShowWindowAsync(hwnd(h), if z { SW_RESTORE } else { SW_MAXIMIZE });
+    }
+}
+
+/// Where a window was: its outer rectangle and whether it was maximized.
+#[derive(Debug, Clone)]
+pub struct Place {
+    pub hwnd: isize,
+    rect: (i32, i32, i32, i32),
+    maximized: bool,
+}
+
+/// The places of every app window that is not minimized.
+pub fn places() -> Vec<Place> {
+    windows()
+        .into_iter()
+        .filter(|w| !w.minimized)
+        .filter_map(|w| {
+            let mut r = RECT::default();
+            unsafe { GetWindowRect(hwnd(w.hwnd), &mut r) }.ok()?;
+            Some(Place {
+                hwnd: w.hwnd,
+                rect: (r.left, r.top, r.right, r.bottom),
+                maximized: w.maximized,
+            })
+        })
+        .collect()
+}
+
+/// Puts windows back where they were, without activating any, and returns
+/// how many were somewhere else. Closed and minimized windows are skipped.
+/// A title bar that would end up under a reserved top edge goes below it.
+pub fn put_back(places: &[Place]) -> usize {
+    let mons = monitors();
+    let mut moved = 0;
+    for p in places {
+        let h = hwnd(p.hwnd);
+        unsafe {
+            if !IsWindow(Some(h)).as_bool() || IsIconic(h).as_bool() {
+                continue;
+            }
+            let zoomed = IsZoomed(h).as_bool();
+            if p.maximized {
+                // Windows refits maximized windows itself.
+                if !zoomed {
+                    let _ = ShowWindowAsync(h, SW_MAXIMIZE);
+                    moved += 1;
+                }
+                continue;
+            }
+            if zoomed {
+                let _ = ShowWindowAsync(h, SW_RESTORE);
+            }
+            let (l, mut t, r, b) = p.rect;
+            if let Some(m) = mons.get(monitor_index(&mons, p.rect)) {
+                // A maximized-like window may start a border's width higher.
+                if t < m.work.1 - 8 && b > m.work.1 + 60 {
+                    t = m.work.1;
+                }
+            }
+            let mut now = RECT::default();
+            if GetWindowRect(h, &mut now).is_ok()
+                && (now.left, now.top, now.right, now.bottom) == (l, t, r, b)
+            {
+                continue;
+            }
+            moved += 1;
+            let _ = SetWindowPos(
+                h,
+                None,
+                l,
+                t,
+                r - l,
+                b - t,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS,
+            );
+        }
+    }
+    moved
+}
+
+/// True while the left mouse button is held.
+pub fn mouse_down() -> bool {
+    unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) < 0 }
+}
+
+/// The app window under a screen point, if it can be managed.
+pub fn window_at(x: i32, y: i32) -> Option<Win> {
+    let h = unsafe {
+        let h = WindowFromPoint(windows::Win32::Foundation::POINT { x, y });
+        if h.is_invalid() {
+            return None;
+        }
+        GetAncestor(h, GA_ROOT)
+    };
+    describe(h.0 as isize)
+}
+
+/// Keeps a window above the others, or lets it go again.
+pub fn set_topmost(h: isize, on: bool) {
+    unsafe {
+        let _ = SetWindowPos(
+            hwnd(h),
+            Some(if on { HWND_TOPMOST } else { HWND_NOTOPMOST }),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+        );
+    }
+}
+
+/// Waits for the next frame of the desktop, so window moves are paced by
+/// the screen and not by a timer.
+pub fn wait_frame() {
+    if unsafe { DwmFlush() }.is_err() {
+        std::thread::sleep(std::time::Duration::from_millis(8));
     }
 }
 

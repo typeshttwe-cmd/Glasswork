@@ -181,7 +181,11 @@ pub fn reconcile(app: &AppHandle, s: &Settings) {
     };
     // A maximized window hides the desktop (widgets, wallpaper) on its monitor.
     let maxed = win::fullscreen::foreground_maximized();
-    crate::shortcuts::set_fullscreen(app, any_fs.is_some());
+    // A window Glasswork itself made fullscreen (Win+F) is not a game: its
+    // shortcuts keep working, or there would be no way back.
+    let game = any_fs.is_some() && !win::fullscreen::made(win::wm::foreground());
+    crate::shortcuts::set_fullscreen(app, game);
+    win::keyhook::check();
 
     // The animated wallpaper stops decoding while it cannot be seen.
     if s.wallpaper.mode == glasswork_core::settings::WallpaperMode::Animated {
@@ -236,6 +240,9 @@ pub fn reconcile(app: &AppHandle, s: &Settings) {
         }
     };
     if due {
+        if !crate::sandbox() && win::taskbar::explorer_restarted() {
+            crate::modes::explorer_restarted(app);
+        }
         let inside = INSIDE.lock().clone();
         for label in OVERLAYS {
             let Some(h) = hwnd_of(app, label) else {

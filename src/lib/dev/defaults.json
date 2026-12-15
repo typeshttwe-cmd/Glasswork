@@ -423,6 +423,8 @@
   "shell": {
     "environment": "",
     "shortcuts": true,
+    "windowsMode": false,
+    "modeHotkey": "Ctrl+Alt+Shift+W",
     "pauseInFullscreen": true,
     "saved": {},
     "lastWorkspace": 0

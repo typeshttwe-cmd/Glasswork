@@ -1,5 +1,5 @@
-//! A small file logger: warnings and errors (info too in debug builds) go
-//! to `glasswork.log` in the local data folder, rotated at 1 MB.
+//! A small file logger: errors, warnings and the few info lines about mode
+//! changes and shortcuts that failed go to `glasswork.log` in the local data folder, rotated at 1 MB.
 
 use log::{Level, Log, Metadata, Record};
 use parking_lot::Mutex;
@@ -55,11 +55,7 @@ pub fn init(dir: &Path) {
         .append(true)
         .open(&path)
         .ok();
-    let level = if cfg!(debug_assertions) {
-        Level::Info
-    } else {
-        Level::Warn
-    };
+    let level = Level::Info;
     let logger = Box::leak(Box::new(FileLog {
         file: Mutex::new(file),
         level,

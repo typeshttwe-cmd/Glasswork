@@ -13,6 +13,38 @@ use windows::Win32::UI::WindowsAndMessaging::{
     IsZoomed, GWL_STYLE, WS_CAPTION,
 };
 
+/// Windows' own full-monitor surfaces: Start and Search, Task View and
+/// Alt+Tab, screen snipping, the lock screen. They cover the monitor but
+/// are not fullscreen apps; treating them as such paused the shortcuts and
+/// hid the shell each time one opened.
+fn is_shell_surface(class: &str) -> bool {
+    matches!(
+        class,
+        "Progman"
+            | "WorkerW"
+            | "Shell_TrayWnd"
+            | "Shell_SecondaryTrayWnd"
+            | "Windows.UI.Core.CoreWindow"
+            | "XamlExplorerHostIslandWindow"
+            | "MultitaskingViewFrame"
+            | "ForegroundStaging"
+            | "TaskSwitcherWnd"
+            | "LockScreenControllerProxyWindow"
+    )
+}
+
+/// Windows Glasswork's window manager made fullscreen.
+static MADE: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(Vec::new());
+
+pub fn set_made(windows: Vec<isize>) {
+    *MADE.lock().unwrap_or_else(|p| p.into_inner()) = windows;
+}
+
+/// True for windows Glasswork itself made fullscreen (not games).
+pub fn made(h: isize) -> bool {
+    MADE.lock().unwrap_or_else(|p| p.into_inner()).contains(&h)
+}
+
 /// Returns the bounds of the monitor that has a fullscreen window in front,
 /// or None.
 pub fn fullscreen_monitor() -> Option<RECT> {
@@ -29,10 +61,7 @@ pub fn fullscreen_monitor() -> Option<RECT> {
         let mut cls = [0u16; 64];
         let n = GetClassNameW(fg, &mut cls);
         let cls = String::from_utf16_lossy(&cls[..n.max(0) as usize]);
-        if matches!(
-            cls.as_str(),
-            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
-        ) {
+        if is_shell_surface(&cls) {
             return None;
         }
         let mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
@@ -54,6 +83,12 @@ pub fn fullscreen_monitor() -> Option<RECT> {
         // the taskbar auto-hides; that is not fullscreen.
         let style = GetWindowLongPtrW(fg, GWL_STYLE) as u32;
         let has_caption = style & WS_CAPTION.0 == WS_CAPTION.0;
+        // Glasswork's own fullscreen windows keep their title bar style. The
+        // "busy" state below would not do for them: it changes with the
+        // overlays, which then showed and hid in turns.
+        if covers && made(fg.0 as isize) {
+            return Some(m);
+        }
         let state = SHQueryUserNotificationState().ok();
         let exclusive = matches!(state, Some(s) if s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE);
         let busy = matches!(state, Some(s) if s == QUNS_BUSY);

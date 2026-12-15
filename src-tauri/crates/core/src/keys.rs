@@ -9,6 +9,19 @@ pub const CTRL: u8 = 2;
 pub const ALT: u8 = 4;
 pub const SHIFT: u8 = 8;
 
+/// The "key" of the bare Super bind ("Win"): the Win key pressed and
+/// released on its own.
+pub const SUPER_TAP: u16 = 0x5B;
+/// Mouse wheel steps, as pseudo keys outside the virtual-key range.
+pub const WHEEL_UP: u16 = 0x100;
+pub const WHEEL_DOWN: u16 = 0x101;
+
+/// Programs the "app" action can start. A fixed list, so an imported
+/// settings file can never bind a key to an arbitrary command.
+pub const APPS: [&str; 6] = ["terminal", "browser", "editor", "files", "sound", "taskmanager"];
+/// Desktop modes the "mode" action can switch to.
+pub const MODES: [&str; 4] = ["windows", "classic", "caelestia", "serpantinum"];
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Bind {
@@ -19,7 +32,7 @@ pub struct Bind {
 }
 
 /// Every action a shortcut can run, with a description for the editor.
-pub const ACTIONS: [(&str, &str); 30] = [
+pub const ACTIONS: [(&str, &str); 44] = [
     ("workspace N", "Go to workspace N (created when missing)"),
     ("movetoworkspace N", "Move the window to workspace N and follow it"),
     ("movetoworkspacesilent N", "Move the window to workspace N and stay"),
@@ -50,7 +63,32 @@ pub const ACTIONS: [(&str, &str); 30] = [
     ("wallpapers", "Wallpaper picker"),
     ("session", "Power menu"),
     ("lock", "Lock the PC"),
+    ("panels", "Open the launcher and the dashboard together"),
+    ("ungroup", "Take the window out of its group"),
+    ("movefromspecial", "Bring the window back from the special workspace"),
+    ("pip", "Small pinned window in the bottom right corner"),
+    ("dragwindow", "Move the window under the pointer (mouse button)"),
+    ("dragresize", "Resize the window under the pointer (mouse button)"),
+    ("media toggle", "Play or pause"),
+    ("media next", "Next track"),
+    ("media prev", "Previous track"),
+    ("volume mute", "Mute or unmute"),
+    ("app NAME", "Open terminal, browser, editor, files, sound or taskmanager"),
+    ("mode NAME", "Switch to windows, classic, caelestia or serpantinum"),
+    ("startmenu", "Open the Windows Start menu"),
+    ("none", "Do nothing (blocks Windows' own shortcut)"),
 ];
+
+/// Actions that run again while their keys are held, as in Caelestia.
+/// Everything else runs once per press.
+pub fn repeats(action: &str) -> bool {
+    let mut it = action.split_whitespace();
+    matches!(
+        (it.next(), it.next()),
+        (Some("resize" | "focus"), _)
+            | (Some("workspace" | "movetoworkspace"), Some("prev" | "next"))
+    )
+}
 
 /// Virtual-key code of a key name ("3", "Q", "Tab", "Left", "F5"…).
 pub fn vk(name: &str) -> Option<u16> {
@@ -90,6 +128,12 @@ pub fn vk(name: &str) -> Option<u16> {
         "PERIOD" | "." => 0xBE,
         "SLASH" | "/" => 0xBF,
         "`" | "GRAVE" => 0xC0,
+        "\\" | "BACKSLASH" => 0xDC,
+        "LMB" => 0x01,
+        "RMB" => 0x02,
+        "MMB" => 0x04,
+        "WHEELUP" => WHEEL_UP,
+        "WHEELDOWN" => WHEEL_DOWN,
         ";" => 0xBA,
         "[" => 0xDB,
         "]" => 0xDD,
@@ -98,7 +142,7 @@ pub fn vk(name: &str) -> Option<u16> {
 }
 
 /// Parses "Win+Shift+3" into (modifier bits, virtual key). Needs at least
-/// one modifier and exactly one key.
+/// one modifier and exactly one key; "Win" alone is the bare Super key.
 pub fn parse(combo: &str) -> Option<(u8, u16)> {
     let mut mods = 0u8;
     let mut key = None;
@@ -123,6 +167,9 @@ pub fn parse(combo: &str) -> Option<(u8, u16)> {
                 key = Some(vk(other)?);
             }
         }
+    }
+    if mods == WIN && key.is_none() {
+        return Some((WIN, SUPER_TAP));
     }
     (mods != 0).then_some(())?;
     Some((mods, key?))
@@ -155,6 +202,10 @@ pub fn valid_action(action: &str) -> bool {
         "focus" | "movewindow" => dir_ok(arg),
         "resize" => matches!(arg, Some("+" | "-")),
         "layout" => matches!(arg, Some("next")),
+        "media" => matches!(arg, Some("toggle" | "next" | "prev")),
+        "volume" => matches!(arg, Some("mute")),
+        "app" => arg.is_some_and(|a| APPS.contains(&a)),
+        "mode" => arg.is_some_and(|a| MODES.contains(&a)),
         _ => ACTIONS.iter().any(|(a, _)| *a == verb) && arg.is_none(),
     }
 }
@@ -179,13 +230,26 @@ fn workspace_binds() -> Vec<Bind> {
     v
 }
 
-/// The default shortcuts of an environment ("" = Glasswork Classic, which
-/// leaves Win+Tab and Win+arrows to Windows).
-pub fn defaults(env: &str) -> Vec<Bind> {
+/// What both shells share on top of their own table: the Super key opens
+/// the launcher, Ctrl+Esc (Windows' other Start shortcut) too, and the
+/// mouse works with Super held.
+fn shell_binds() -> Vec<Bind> {
+    vec![
+        b("Win", "launcher"),
+        b("Ctrl+Escape", "launcher"),
+        b("Win+LMB", "dragwindow"),
+        b("Win+RMB", "dragresize"),
+        b("Win+WheelDown", "workspace next"),
+        b("Win+WheelUp", "workspace prev"),
+        // Both put the focus on the hidden taskbar.
+        b("Win+B", "none"),
+        b("Win+T", "app terminal"),
+    ]
+}
+
+/// Glasswork 3.0's table for Caelestia and Serpantinum.
+fn defaults_v3() -> Vec<Bind> {
     let mut v = workspace_binds();
-    if env.is_empty() {
-        return v;
-    }
     v.extend([
         b("Win+Tab", "overview"),
         b("Win+Left", "focus left"),
@@ -221,6 +285,108 @@ pub fn defaults(env: &str) -> Vec<Bind> {
     v
 }
 
+/// Caelestia's own keybinds (caelestia-dots, hypr/variables.lua), where
+/// Windows has an equivalent. Left to Windows because it already does the
+/// same: Win+L (lock), Win+E (files), Win+Shift+S (screenshot), Win+.
+/// (emoji) and Ctrl+Shift+Esc (system monitor). Alt+Tab, Win+Space (input
+/// language), Win+R and Win+D stay Windows' too.
+fn caelestia_binds() -> Vec<Bind> {
+    let mut v = shell_binds();
+    for i in 1..=10u8 {
+        let k = i % 10;
+        v.push(b(&format!("Win+{k}"), &format!("workspace {i}")));
+        v.push(b(&format!("Win+Alt+{k}"), &format!("movetoworkspace {i}")));
+        v.push(b(&format!("Win+Shift+{k}"), &format!("movetoworkspacesilent {i}")));
+    }
+    v.extend([
+        b("Win+Tab", "overview"),
+        b("Win+PageDown", "workspace next"),
+        b("Win+PageUp", "workspace prev"),
+        b("Ctrl+Win+Right", "workspace next"),
+        b("Ctrl+Win+Left", "workspace prev"),
+        b("Win+Alt+PageDown", "movetoworkspace next"),
+        b("Win+Alt+PageUp", "movetoworkspace prev"),
+        b("Win+Alt+WheelDown", "movetoworkspace next"),
+        b("Win+Alt+WheelUp", "movetoworkspace prev"),
+        b("Ctrl+Win+Shift+Right", "movetoworkspace next"),
+        b("Ctrl+Win+Shift+Left", "movetoworkspace prev"),
+        b("Win+S", "togglespecial"),
+        b("Win+Alt+S", "movetospecial"),
+        b("Ctrl+Win+Shift+Up", "movetospecial"),
+        b("Ctrl+Win+Shift+Down", "movefromspecial"),
+        b("Win+Left", "focus left"),
+        b("Win+Right", "focus right"),
+        b("Win+Up", "focus up"),
+        b("Win+Down", "focus down"),
+        b("Win+Shift+Left", "movewindow left"),
+        b("Win+Shift+Right", "movewindow right"),
+        b("Win+Shift+Up", "movewindow up"),
+        b("Win+Shift+Down", "movewindow down"),
+        b("Win+-", "resize -"),
+        b("Win+=", "resize +"),
+        b("Win+Alt+Left", "resize -"),
+        b("Win+Alt+Right", "resize +"),
+        b("Win+,", "togglegroup"),
+        b("Win+U", "ungroup"),
+        b("Ctrl+Alt+Tab", "cyclegroup"),
+        b("Ctrl+Win+Backslash", "center"),
+        b("Win+Alt+Backslash", "pip"),
+        b("Win+P", "pin"),
+        b("Win+F", "fullscreen"),
+        b("Win+Alt+F", "maximize"),
+        b("Win+Alt+Space", "togglefloating"),
+        b("Win+Q", "close"),
+        b("Win+W", "app browser"),
+        b("Win+C", "app editor"),
+        b("Ctrl+Win+Space", "media toggle"),
+        b("Ctrl+Win+=", "media next"),
+        b("Ctrl+Win+-", "media prev"),
+        b("Win+Shift+M", "volume mute"),
+        b("Win+N", "sidebar"),
+        b("Win+K", "panels"),
+        b("Win+V", "clipboard"),
+        // Glasswork's additions, on keys Caelestia leaves free.
+        b("Win+A", "dashboard"),
+        b("Win+Alt+W", "wallpapers"),
+        b("Win+Alt+L", "layout next"),
+        b("Win+Alt+Escape", "session"),
+    ]);
+    v
+}
+
+/// The default shortcuts of an environment ("" = Glasswork Classic, which
+/// leaves the Win key, Win+Tab and Win+arrows to Windows).
+pub fn defaults(env: &str) -> Vec<Bind> {
+    match env {
+        "caelestia" => caelestia_binds(),
+        "serpantinum" => {
+            let mut v = shell_binds();
+            v.extend(defaults_v3());
+            v
+        }
+        _ => workspace_binds(),
+    }
+}
+
+/// Brings a 3.0 table up to date: an unchanged one becomes the new default,
+/// an edited one keeps every edit and gains the new keys that are free.
+pub fn upgrade_v3(env: &str, binds: &mut Vec<Bind>) {
+    if env.is_empty() {
+        return;
+    }
+    if *binds == defaults_v3() {
+        *binds = defaults(env);
+        return;
+    }
+    let taken = table(binds);
+    let mut add: Vec<Bind> = shell_binds()
+        .into_iter()
+        .filter(|n| parse(&n.keys).is_some_and(|k| !taken.contains_key(&k)))
+        .collect();
+    add.append(binds);
+    *binds = add;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,6 +403,13 @@ mod tests {
         assert_eq!(parse("Q"), None, "needs a modifier");
         assert_eq!(parse("Win+Q+W"), None, "one key only");
         assert_eq!(parse("Win+Nope"), None);
+        assert_eq!(parse("Win"), Some((WIN, SUPER_TAP)), "the bare Super key");
+        assert_eq!(parse("super"), Some((WIN, SUPER_TAP)));
+        assert_eq!(parse("Ctrl"), None);
+        assert_eq!(parse("Ctrl+Win"), None);
+        assert_eq!(parse("Win+LMB"), Some((WIN, 1)));
+        assert_eq!(parse("Win+WheelUp"), Some((WIN, WHEEL_UP)));
+        assert_eq!(parse("Ctrl+Win+Backslash"), Some((WIN | CTRL, 0xDC)));
     }
 
     #[test]
@@ -250,13 +423,35 @@ mod tests {
             }
             assert_eq!(t.get(&(WIN, 0x31)).map(String::as_str), Some("workspace 1"));
             assert_eq!(t.get(&(WIN, 0x30)).map(String::as_str), Some("workspace 10"));
-            assert_eq!(
-                t.get(&(WIN | SHIFT, 0x33)).map(String::as_str),
-                Some("movetoworkspace 3")
-            );
         }
         assert!(!table(&defaults("")).contains_key(&(WIN, 0x09)), "Classic keeps Task View");
         assert!(table(&defaults("caelestia")).contains_key(&(WIN, 0x09)));
+        for env in ["caelestia", "serpantinum"] {
+            let t = table(&defaults(env));
+            assert_eq!(t.get(&(WIN, SUPER_TAP)).map(String::as_str), Some("launcher"));
+            assert!(!t.contains_key(&(ALT, 0x09)), "Alt+Tab stays with Windows");
+            assert!(!t.contains_key(&(WIN, 0x4C)), "Win+L cannot be taken");
+            assert!(t.keys().all(|(m, _)| *m != SHIFT && *m != 0), "never plain typing");
+        }
+        assert!(!table(&defaults("")).contains_key(&(WIN, SUPER_TAP)));
+    }
+
+    #[test]
+    fn upgrades_3_0_tables() {
+        let mut untouched = defaults_v3();
+        upgrade_v3("caelestia", &mut untouched);
+        assert_eq!(untouched, defaults("caelestia"));
+
+        let mut edited = vec![b("Win+T", "pin"), b("Win+Alt+Q", "close")];
+        upgrade_v3("caelestia", &mut edited);
+        let t = table(&edited);
+        assert_eq!(t.get(&(WIN, SUPER_TAP)).map(String::as_str), Some("launcher"));
+        assert_eq!(t.get(&(WIN, 0x54)).map(String::as_str), Some("pin"), "the edit stays");
+        assert!(t.contains_key(&(WIN | ALT, 0x51)));
+
+        let mut classic = defaults("");
+        upgrade_v3("", &mut classic);
+        assert_eq!(classic, defaults(""));
     }
 
     #[test]
@@ -268,5 +463,10 @@ mod tests {
         assert!(valid_action("overview"));
         assert!(!valid_action("overview now"));
         assert!(!valid_action("format c:"));
+        assert!(valid_action("app terminal"));
+        assert!(!valid_action("app cmd.exe"), "only the fixed list");
+        assert!(valid_action("mode windows"));
+        assert!(valid_action("none"));
+        assert!(!valid_action("media"));
     }
 }

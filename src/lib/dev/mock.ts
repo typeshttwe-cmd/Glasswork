@@ -269,7 +269,21 @@ const handlers: Record<string, (a: any) => any> = {
   clipboard_list: () => ["git push origin main", "https://github.com/caelestia-dots/shell", "Meeting at 15:30"],
   shortcut_actions: () => [["workspace N", "Go to workspace N"], ["overview", "Workspace overview"], ["launcher", "Open the launcher"], ["togglefloating", "Float or tile the window"]],
   shortcut_defaults: () => settings.mode.binds,
+  mode_set: (a) => {
+    if (a.mode === "windows") {
+      settings.shell.windowsMode = true;
+      return changed();
+    }
+    return handlers.environment_set({ env: a.mode === "classic" ? "" : a.mode });
+  },
+  desktop_diagnostics: () => ({
+    version: "dev", mode: settings.shell.windowsMode ? "windows" : settings.shell.environment || "classic",
+    hook: { installed: true, enabled: true, paused: false, ownsSuper: !!settings.shell.environment, events: 5123, handled: 88, superTaps: 31, averageUs: 9.4, slowestUs: 212, reinstalls: 0, installFailures: 0, recent: [{ at: Date.now() - 2000, action: "launcher" }, { at: Date.now() - 9000, action: "workspace 2" }] },
+    shortcuts: settings.mode.binds.length, taskbar: { shown: false, autohide: true, wantHidden: true, startOpen: false },
+    fullscreen: false, overlays: ["shellbar"], reserved: [40, 10, 10, 10], panelReady: true, tiling: true, hiddenWindows: 0, log: "C:\\glasswork.log",
+  }),
   environment_set: (a) => {
+    settings.shell.windowsMode = false;
     settings.shell.environment = a.env;
     if (a.env === "caelestia") Object.assign(settings.mode, { scheme: "dynamic", barSize: 48, frame: true, frameThickness: 10, radius: 25, hideTaskbar: true, workspaceStyle: "pills" });
     if (a.env === "serpantinum") Object.assign(settings.mode, { scheme: "catppuccin-mocha", barSize: 40, barStyle: "modular", radius: 10, hideTaskbar: true, workspaceStyle: "pills", frame: false });

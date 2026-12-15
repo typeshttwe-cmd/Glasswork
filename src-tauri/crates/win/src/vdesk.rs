@@ -209,6 +209,8 @@ fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
                 } else {
                     KEYBD_EVENT_FLAGS(0)
                 },
+                // Glasswork's own hook must let this through to Windows.
+                dwExtraInfo: crate::keyhook::OURS,
                 ..Default::default()
             },
         },

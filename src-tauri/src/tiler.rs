@@ -12,15 +12,17 @@
 //! tabs drawn by the bar). The special workspace keeps windows minimized
 //! until shown on top of the current one.
 //!
-//! Everything is reversible: windows stay where they were put when tiling
+//! Everything is reversible: leaving the environment puts windows back where
+//! they were before it (`modes.rs`), and when tiling
 //! stops, frame colours and corners are reset to Windows' defaults, and
 //! windows hidden in the special workspace are shown again (on exit too,
 //! and by the watchdog after a crash, via the restore journal).
 
+use crate::glide;
 use crate::state::AppState;
 use glasswork_core::environments::{self, Wm};
 use glasswork_core::tiling::{self, Rect};
-use glasswork_win::{vdesk, wm, winlist};
+use glasswork_win::{fullscreen, glass, keyhook, vdesk, winlist, wm};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc;
@@ -34,7 +36,10 @@ enum Msg {
     Settings,
     DesktopChanged,
     Forget(isize),
-    Stop,
+    /// The split ratio while Win+right-dragging a tiled window.
+    Ratio(f32),
+    /// Answers once every window is back to normal.
+    Stop(mpsc::Sender<()>),
 }
 
 #[derive(Default)]
@@ -49,6 +54,8 @@ struct Tiler {
     groups: Vec<Vec<isize>>,
     special: Vec<isize>,
     special_shown: bool,
+    /// Small windows pinned above the others.
+    pip: HashSet<isize>,
     seen: HashSet<isize>,
     framed: HashSet<isize>,
     focused: isize,
@@ -61,7 +68,6 @@ struct Tiler {
 }
 
 static TX: OnceLock<Mutex<mpsc::Sender<Msg>>> = OnceLock::new();
-
 fn send(m: Msg) {
     if let Some(tx) = TX.get() {
         if let Ok(t) = tx.lock() {
@@ -151,6 +157,10 @@ impl Tiler {
         }
     }
 
+    fn publish_fullscreen(&self) {
+        fullscreen::set_made(self.fullscreen.keys().copied().collect());
+    }
+
     fn group_of(&self, h: isize) -> Option<usize> {
         self.groups.iter().position(|g| g.contains(&h))
     }
@@ -208,6 +218,8 @@ impl Tiler {
         self.floating.retain(|h| live.contains(h));
         self.forced_tile.retain(|h| live.contains(h));
         self.fullscreen.retain(|h, _| live.contains(h));
+        self.pip.retain(|h| live.contains(h));
+        self.publish_fullscreen();
         self.special.retain(|h| wm::is_window(*h));
         self.seen.retain(|h| live.contains(h));
         self.placed.retain(|h, _| live.contains(h));
@@ -284,7 +296,10 @@ impl Tiler {
                         moves.push((h, cur, target));
                     }
                     self.placed.insert(h, target);
-                    if i == 0 {
+                    // Only a group needs it: its front window covers the
+                    // others. Raising every tile would put them above the
+                    // floating windows and shuffle who gets the focus next.
+                    if i == 0 && slot.len() > 1 {
                         wm::raise(h);
                     }
                 }
@@ -325,27 +340,10 @@ impl Tiler {
     }
 
     fn animate(&self, moves: Vec<(isize, Rect, Rect)>) {
-        if moves.is_empty() {
-            return;
+        let smooth = self.wm.animate && moves.len() <= 12;
+        for (h, from, to) in moves {
+            glide::to(h, from, to, smooth);
         }
-        if !self.wm.animate || moves.len() > 12 {
-            for (h, _, to) in moves {
-                wm::place(h, to.x, to.y, to.w, to.h);
-            }
-            return;
-        }
-        // Eight steps of ~16 ms with an ease-out curve (Hyprland-like).
-        std::thread::spawn(move || {
-            const STEPS: u32 = 8;
-            for s in 1..=STEPS {
-                let t = s as f32 / STEPS as f32;
-                for &(h, from, to) in &moves {
-                    let r = tiling::lerp(from, to, t);
-                    wm::place(h, r.x, r.y, r.w, r.h);
-                }
-                std::thread::sleep(Duration::from_millis(16));
-            }
-        });
     }
 
     fn focused_tileable(&self) -> Option<isize> {
@@ -420,6 +418,7 @@ impl Tiler {
                     wm::place(fg, f.0, f.1, f.2 - f.0, f.3 - f.1);
                     wm::raise(fg);
                 }
+                self.publish_fullscreen();
                 true
             }
             "maximize" => {
@@ -474,6 +473,48 @@ impl Tiler {
                     Some(g) => self.groups[g].insert(0, fg),
                     None => self.groups.push(vec![fg, other]),
                 }
+                true
+            }
+            "ungroup" => {
+                let Some(g) = self.group_of(fg) else { return false };
+                self.groups[g].retain(|x| *x != fg);
+                true
+            }
+            "pip" => {
+                let Some(w) = wm::describe(fg) else { return false };
+                if self.pip.remove(&fg) {
+                    self.unpip(fg);
+                    self.floating.remove(&fg);
+                    return true;
+                }
+                self.pip.insert(fg);
+                self.floating.insert(fg);
+                self.order.retain(|x| *x != fg);
+                let mons = wm::monitors();
+                let m = mons[wm::monitor_index(&mons, w.frame)];
+                let a = rect_of(m.work).inset((self.wm.gaps_out as f64 * m.dpi_scale) as i32);
+                let pw = (a.w as f32 * 0.28) as i32;
+                let ph = pw * 9 / 16;
+                wm::place(fg, a.x + a.w - pw, a.y + a.h - ph, pw, ph);
+                wm::set_topmost(fg, true);
+                if !crate::sandbox() {
+                    let _ = vdesk::pin_window(fg, true);
+                }
+                true
+            }
+            "dragwindow" | "dragresize" => {
+                self.drag(verb == "dragresize");
+                false
+            }
+            "movefromspecial" => {
+                if !self.special.contains(&fg) {
+                    return false;
+                }
+                self.special.retain(|x| *x != fg);
+                if self.special.is_empty() {
+                    self.special_shown = false;
+                }
+                journal_special(app, &self.special);
                 true
             }
             "cyclegroup" => {
@@ -561,6 +602,75 @@ impl Tiler {
         wm::raise(w.hwnd);
     }
 
+    fn unpip(&self, h: isize) {
+        wm::set_topmost(h, false);
+        if !crate::sandbox() {
+            let _ = vdesk::pin_window(h, false);
+        }
+    }
+
+    /// Win+drag: moves or resizes the window under the pointer until the
+    /// button is released. A tiled window that is dropped on another swaps
+    /// with it; resizing a tiled window moves the split.
+    fn drag(&mut self, resize: bool) {
+        if crate::sandbox() {
+            return;
+        }
+        let (x0, y0) = glass::cursor();
+        let Some(w) = wm::window_at(x0, y0) else { return };
+        if w.maximized || w.fullscreen || self.fullscreen.contains_key(&w.hwnd) {
+            return;
+        }
+        let h = w.hwnd;
+        let start = rect_of(w.frame);
+        let tiled = self.order.contains(&h) && self.tiles.contains_key(&h);
+        winlist::activate(h, false);
+        if resize && tiled {
+            let mons = wm::monitors();
+            let m = mons[wm::monitor_index(&mons, w.frame)];
+            let width = (m.work.2 - m.work.0).max(1) as f32;
+            let from = self.ratio;
+            std::thread::spawn(move || {
+                let mut last = 0;
+                while keyhook::dragging() {
+                    let dx = glass::cursor().0 - x0;
+                    if dx != last {
+                        last = dx;
+                        send(Msg::Ratio((from + dx as f32 / width).clamp(0.15, 0.85)));
+                    }
+                    wm::wait_frame();
+                }
+            });
+            return;
+        }
+        if tiled {
+            self.dragging = Some(h);
+        }
+        let inset = wm::insets(h);
+        std::thread::spawn(move || {
+            let mut last = (0, 0);
+            while keyhook::dragging() && wm::is_window(h) {
+                let (x, y) = glass::cursor();
+                let d = (x - x0, y - y0);
+                if d != last {
+                    last = d;
+                    if resize {
+                        let (nw, nh) = ((start.w + d.0).max(220), (start.h + d.1).max(140));
+                        wm::place_and_wait(h, start.x, start.y, nw, nh, inset);
+                    } else {
+                        let (x, y) = (start.x + d.0, start.y + d.1);
+                        wm::place_and_wait(h, x, y, start.w, start.h, inset);
+                    }
+                }
+                wm::wait_frame();
+            }
+            if tiled {
+                // The same end as dragging the title bar.
+                send(Msg::Event(wm::Event::MoveEnd, h));
+            }
+        });
+    }
+
     /// The user dropped a tiled window: over another tile it swaps places,
     /// elsewhere it snaps back.
     fn dropped(&mut self, h: isize) {
@@ -586,6 +696,19 @@ impl Tiler {
         self.show_special();
         self.special.clear();
         self.special_shown = false;
+        for h in std::mem::take(&mut self.pip) {
+            self.unpip(h);
+        }
+        // Stops a layout animation half way through as well.
+        glide::stop();
+        for (h, r) in std::mem::take(&mut self.fullscreen) {
+            wm::place(h, r.0, r.1, r.2 - r.0, r.3 - r.1);
+        }
+        self.publish_fullscreen();
+        self.dragging = None;
+        self.floating.clear();
+        self.forced_tile.clear();
+        self.placed.clear();
         self.groups.clear();
         self.order.clear();
         self.tiles.clear();
@@ -609,7 +732,7 @@ fn journal_special(app: &AppHandle, list: &[isize]) {
 }
 
 fn load_settings(t: &mut Tiler, app: &AppHandle) {
-    let s = app.state::<AppState>().settings.read().clone();
+    let s = app.state::<AppState>().live();
     let on = !s.shell.environment.is_empty();
     let changed_layout = t.wm.layout != s.mode.wm.layout || t.wm.ratio != s.mode.wm.ratio;
     t.wm = s.mode.wm.clone();
@@ -621,7 +744,12 @@ fn load_settings(t: &mut Tiler, app: &AppHandle) {
         .or_else(|| colorref(&s.appearance.accent))
         .unwrap_or(0x00FF_C89B);
     if t.on && !on {
+        // The special workspace's windows return, and the crash journal
+        // must not list them any more.
         t.stop();
+        journal_special(app, &[]);
+        t.on = false;
+        t.emit(app);
     }
     if !s.mode.wm.tiling {
         t.order.clear();
@@ -694,13 +822,6 @@ pub fn start(app: &AppHandle) {
                     }
                     Ok(Msg::Settings) => {
                         load_settings(&mut t, &app);
-                        // Back to Classic: the scratchpad's windows return.
-                        if !t.on && !t.special.is_empty() {
-                            t.show_special();
-                            t.special.clear();
-                            t.special_shown = false;
-                            journal_special(&app, &[]);
-                        }
                         due = Some(Instant::now());
                     }
                     Ok(Msg::DesktopChanged) => {
@@ -712,11 +833,22 @@ pub fn start(app: &AppHandle) {
                         t.placed.remove(&h);
                         due = Some(Instant::now() + Duration::from_millis(60));
                     }
-                    Ok(Msg::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    Ok(Msg::Ratio(r)) => {
+                        if t.on {
+                            t.ratio = r;
+                            // Follows the pointer directly, without easing.
+                            for (h, from, to) in t.retile(&app) {
+                                glide::to(h, from, to, false);
+                            }
+                        }
+                    }
+                    Ok(Msg::Stop(done)) => {
                         t.stop();
                         journal_special(&app, &[]);
+                        let _ = done.send(());
                         break;
                     }
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     Err(mpsc::RecvTimeoutError::Timeout) => {}
                 }
                 if due.is_some_and(|d| Instant::now() >= d) {
@@ -753,9 +885,10 @@ pub fn action(a: &str) {
 
 /// Stops managing windows and undoes frame changes and hidden windows.
 pub fn stop() {
-    send(Msg::Stop);
-    // Give the thread a moment to put frames back before the process ends.
-    std::thread::sleep(Duration::from_millis(120));
+    // Wait until frames and hidden windows are back before the process ends.
+    let (tx, rx) = mpsc::channel();
+    send(Msg::Stop(tx));
+    let _ = rx.recv_timeout(Duration::from_millis(1500));
     wm::stop_events();
 }
 

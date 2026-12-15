@@ -116,7 +116,7 @@ pub fn start_watch(app: &AppHandle) {
                 if st.quitting.load(Ordering::Relaxed) {
                     break;
                 }
-                if st.settings.read().shell.environment.is_empty() {
+                if st.live().shell.environment.is_empty() {
                     continue;
                 }
                 let d = vdesk::read();
@@ -226,7 +226,7 @@ pub fn move_window(app: &AppHandle, hwnd: isize, index: usize, follow: bool) -> 
 
 /// Returns to the remembered workspace when Glasswork starts.
 pub fn restore_last(app: &AppHandle) {
-    let s = app.state::<AppState>().settings.read().clone();
+    let s = app.state::<AppState>().live();
     if crate::sandbox() || s.shell.environment.is_empty() || !s.mode.workspaces.restore_last {
         return;
     }

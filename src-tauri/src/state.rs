@@ -103,6 +103,13 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// The settings as they apply right now (everything of Glasswork's is
+    /// off in Windows mode). Use this to decide what to show or do; change
+    /// and save `settings`, never this copy.
+    pub fn live(&self) -> Settings {
+        glasswork_core::environments::effective(&self.settings.read()).into_owned()
+    }
+
     pub fn journal_path(&self) -> PathBuf {
         self.data_dir.join("restore.json")
     }

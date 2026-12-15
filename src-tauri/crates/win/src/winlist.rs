@@ -12,7 +12,8 @@ use windows::Win32::System::Threading::{
     PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    keybd_event, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VK_MENU,
+    keybd_event, GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_MOUSE, KEYEVENTF_EXTENDEDKEY,
+    KEYEVENTF_KEYUP, MOUSEINPUT, VK_LWIN, VK_MENU, VK_RWIN,
 };
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -137,20 +138,80 @@ pub fn activate(h: isize, toggle: bool) {
         if IsIconic(h).as_bool() {
             let _ = ShowWindow(h, SW_RESTORE);
         }
-        if !SetForegroundWindow(h).as_bool() {
-            // Foreground lock: a synthetic Alt press makes us the last
-            // input source, which Windows accepts.
-            keybd_event(VK_MENU.0 as u8, 0, KEYEVENTF_EXTENDEDKEY, 0);
-            keybd_event(
-                VK_MENU.0 as u8,
-                0,
-                KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP,
-                0,
-            );
-            let _ = SetForegroundWindow(h);
-        }
+        take_foreground(h);
         let _ = BringWindowToTop(h);
     }
+}
+
+/// Gives `h` the focus even though another app is in front. True when it
+/// has it.
+unsafe fn take_foreground(h: HWND) -> bool {
+    let front = || GetForegroundWindow() == h;
+    if front() || (SetForegroundWindow(h).as_bool() && front()) {
+        return true;
+    }
+    // Foreground lock: Windows accepts the program that sent the last
+    // input. An empty mouse event moves and clicks nothing.
+    let nudge = INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                dwExtraInfo: crate::keyhook::OURS,
+                ..Default::default()
+            },
+        },
+    };
+    SendInput(&[nudge], size_of::<INPUT>() as i32);
+    if SetForegroundWindow(h).as_bool() && front() {
+        return true;
+    }
+    // Last resort: an Alt tap. Never while a modifier is really held, as
+    // the fake release would cut the user's own shortcut short.
+    let held = |vk: u16| (GetAsyncKeyState(vk as i32) as u16 & 0x8000) != 0;
+    if !held(VK_MENU.0) && !held(VK_LWIN.0) && !held(VK_RWIN.0) {
+        let alt = VK_MENU.0 as u8;
+        keybd_event(alt, 0, KEYEVENTF_EXTENDEDKEY, crate::keyhook::OURS);
+        keybd_event(
+            alt,
+            0,
+            KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP,
+            crate::keyhook::OURS,
+        );
+        let _ = SetForegroundWindow(h);
+    }
+    front()
+}
+
+/// Lets a program started right after this come to the front. Windows only
+/// allows that to whoever handled the last input, which a keyboard hook
+/// does not count as.
+pub fn allow_foreground() {
+    let nudge = INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                dwExtraInfo: crate::keyhook::OURS,
+                ..Default::default()
+            },
+        },
+    };
+    unsafe {
+        SendInput(&[nudge], size_of::<INPUT>() as i32);
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+    }
+}
+
+/// Gives a window of Glasswork's own the keyboard, retrying for a moment
+/// (the app in front can still be handling the key that led here). Returns
+/// false when Windows refused.
+pub fn focus_own(h: isize) -> bool {
+    for i in 0..6 {
+        if unsafe { take_foreground(hwnd(h)) } {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(8 + i * 10));
+    }
+    false
 }
 
 pub fn minimize(h: isize) {

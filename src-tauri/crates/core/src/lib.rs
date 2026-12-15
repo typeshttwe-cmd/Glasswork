@@ -7,6 +7,7 @@
 pub mod calc;
 pub mod duration;
 pub mod environments;
+pub mod superkey;
 pub mod keys;
 pub mod tiling;
 pub mod extensions;

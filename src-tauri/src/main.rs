@@ -7,7 +7,9 @@ mod commands;
 mod dock;
 mod downloads;
 mod extensions_rt;
+mod glide;
 mod logger;
+mod modes;
 mod notices;
 mod overlay;
 mod protocol;
@@ -29,7 +31,7 @@ use state::{AppState, Timer};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
@@ -79,12 +81,29 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let quit_i = MenuItem::with_id(app, "quit", "Quit Glasswork", true, None::<&str>)?;
+    let mode = app.state::<AppState>().settings.read().shell.mode().to_string();
+    let mut items = Vec::new();
+    for (id, name) in modes::MODES {
+        items.push(CheckMenuItem::with_id(
+            app,
+            format!("mode-{id}"),
+            name,
+            true,
+            id == mode,
+            None::<&str>,
+        )?);
+    }
+    let desktop = Submenu::new(app, "Desktop mode", true)?;
+    for i in &items {
+        desktop.append(i)?;
+    }
+    modes::set_tray(items);
     let sep = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
         app,
         &[
-            &open, &spot, &cc, &sep, &dock, &island, &widgets, &sep2, &quit_i,
+            &open, &desktop, &spot, &cc, &sep, &dock, &island, &widgets, &sep2, &quit_i,
         ],
     )?;
     TrayIconBuilder::with_id("main")
@@ -99,6 +118,16 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 "spotlight" => overlay::show_spotlight(app),
                 "control" => overlay::show_control(app),
                 "quit" => quit(app),
+                m if m.starts_with("mode-") => {
+                    let (a, m) = (app.clone(), m[5..].to_string());
+                    std::thread::spawn(move || {
+                        if let Err(e) = modes::switch_to(&a, &m) {
+                            log::warn!("desktop mode: {e}");
+                        }
+                        // A click unticks the mode already in front.
+                        modes::refresh_tray(&a);
+                    });
+                }
                 other => {
                     let _ = commands::run_builtin(app, other);
                 }
@@ -129,6 +158,11 @@ fn on_shortcut(app: &AppHandle, shortcut: &Shortcut) {
         Some(apply::Hotkey::Launchpad) => overlay::show_launchpad(app),
         Some(apply::Hotkey::Notifications) => overlay::show_notifications(app),
         Some(apply::Hotkey::Stage) => overlay::show_stage(app),
+        Some(apply::Hotkey::Mode) => {
+            // Switching waits for the fade-out: never on the event loop.
+            let a = app.clone();
+            std::thread::spawn(move || modes::toggle(&a));
+        }
         Some(apply::Hotkey::Snap(snap)) => {
             let gap = s.stage.gap;
             std::thread::spawn(move || stage::snap_foreground(snap, gap));
@@ -147,6 +181,12 @@ pub fn sandbox() -> bool {
     *ON
 }
 
+/// A live test copy (GLASSWORK_SIDE_BY_SIDE=1) runs next to the installed
+/// one: it does not hand over to it and leaves its autostart entry alone.
+pub fn side_by_side() -> bool {
+    std::env::var("GLASSWORK_SIDE_BY_SIDE").is_ok_and(|v| v == "1")
+}
+
 fn main() {
     let (data_dir, cache_dir) = data_dirs();
     // The crash watchdog is this same program started with --watchdog <pid>;
@@ -162,7 +202,12 @@ fn main() {
     let _ = std::fs::create_dir_all(&cache_dir);
     logger::init(&cache_dir);
     log::info!("Glasswork {} starting", env!("CARGO_PKG_VERSION"));
-    let loaded = store.load();
+    let mut loaded = store.load();
+    // `--mode windows` also starts straight into a mode, so a desktop that
+    // misbehaves can always be left from a command line.
+    if let Some(m) = modes::from_args(&args) {
+        glasswork_core::environments::set_mode(&mut loaded.settings, &m);
+    }
     let journal = AppState::load_journal(&data_dir.join("restore.json"));
     let autostart = std::env::args().any(|a| a == "--autostart");
 
@@ -196,12 +241,19 @@ fn main() {
 
     let mut builder = tauri::Builder::default();
     // A sandboxed test copy runs beside the real one instead of handing over to it.
-    if !sandbox() {
+    if !sandbox() && !side_by_side() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             // `glasswork --quit` (used by the uninstaller) closes the running copy
             // cleanly, putting the taskbar and the rest back.
             if args.iter().any(|a| a == "--quit") {
                 quit(app);
+            } else if let Some(m) = modes::from_args(&args) {
+                let a = app.clone();
+                std::thread::spawn(move || {
+                    if let Err(e) = modes::switch_to(&a, &m) {
+                        log::warn!("desktop mode: {e}");
+                    }
+                });
             } else if args.iter().any(|a| a == "--spotlight") {
                 overlay::show_spotlight(app);
             } else {
@@ -209,7 +261,7 @@ fn main() {
             }
         }));
     }
-    builder
+    let mut app = builder
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -304,6 +356,8 @@ fn main() {
             shellwin::environment_set,
             shellwin::environment_reset,
             shellwin::wallpapers_list,
+            modes::mode_set,
+            modes::desktop_diagnostics,
             commands::audio_listen,
             commands::audio_error,
             commands::games_list,
@@ -391,7 +445,8 @@ fn main() {
                 before.wallpaper.mode = glasswork_core::settings::WallpaperMode::Static;
             }
             let _ = state.store.save(&s);
-            if let Err(e) = apply::sync_windows_side(&handle, &before, &s) {
+            let live = state.live();
+            if let Err(e) = apply::sync_windows_side(&handle, &before, &live) {
                 log::warn!("startup sync: {e}");
             }
             if let Err(e) = apply::register_hotkeys(&handle) {
@@ -400,6 +455,9 @@ fn main() {
 
             extensions_rt::write_example(&extensions_rt::dir(&handle));
             build_tray(&handle)?;
+            if !live.shell.environment.is_empty() {
+                modes::remember_windows();
+            }
             overlay::layout(&handle);
             winmgr::spawn_hit_test(handle.clone());
             // Puts the taskbar back if this process dies without cleaning up.
@@ -407,6 +465,7 @@ fn main() {
                 winmgr::spawn_watchdog();
                 // Hides the taskbar again the moment Windows shows it (an app
                 // opening or flashing) while the Dock replaces it.
+                modes::guard_start(&handle);
                 glasswork_win::taskbar::watch();
             }
             tiler::start(&handle);
@@ -501,8 +560,13 @@ fn main() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("error while building Glasswork")
-        .run(|app, event| match event {
+        .expect("error while building Glasswork");
+    // By default the window library registers raw keyboard input for its
+    // focused windows, and Windows then stops calling this process's
+    // low-level keyboard hook: with the launcher open, Win went straight to
+    // Explorer and opened Start. Glasswork has no use for raw input.
+    app.set_device_event_filter(tauri::DeviceEventFilter::Always);
+    app.run(|app, event| match event {
             RunEvent::ExitRequested { api, code, .. } => {
                 // Closing the dashboard must not quit: the overlays keep running.
                 if code.is_none() && !app.state::<AppState>().quitting.load(Ordering::Relaxed) {

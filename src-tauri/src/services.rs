@@ -60,7 +60,7 @@ fn fast_loop(app: AppHandle) {
         if state.quitting.load(Ordering::Relaxed) {
             break;
         }
-        let s = state.settings.read().clone();
+        let s = state.live();
 
         // Volume: cheap read every tick, device re-bind every 3 s.
         if let Some(a) = audio.as_mut() {
