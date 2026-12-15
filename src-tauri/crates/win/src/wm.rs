@@ -435,6 +435,25 @@ pub fn mouse_down() -> bool {
     unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) < 0 }
 }
 
+/// True when an app window of this desktop lies below `h` in the stacking
+/// order. Windows opens a program's window at the very bottom when another
+/// program keeps the focus, which is below the desktop widgets.
+pub fn covers_a_window(h: isize) -> bool {
+    let mut next = hwnd(h);
+    unsafe {
+        while let Ok(w) = GetWindow(next, GW_HWNDNEXT) {
+            if w.is_invalid() {
+                break;
+            }
+            next = w;
+            if describe(w.0 as isize).is_some_and(|w| !w.other_desktop && !w.minimized) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// The app window under a screen point, if it can be managed.
 pub fn window_at(x: i32, y: i32) -> Option<Win> {
     let h = unsafe {

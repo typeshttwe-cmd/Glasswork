@@ -2,6 +2,14 @@
 
 All notable changes to Glasswork. Versions follow [Semantic Versioning](https://semver.org).
 
+## 3.1.1 — 2026-12-15
+
+### Fixed
+- Spotlight no longer opens by itself when Glasswork starts.
+- Desktop widgets stay below every app window. A program that opened while another one had the focus could end up behind them.
+- Spotlight, Control Center, Notification Center, Launchpad and Stage Manager close when the desktop mode or the workspace changes, and when they are left open without the focus.
+- A workspace change is no longer missed now and then by tiling and by "remember the last workspace".
+
 ## 3.1.0 — 2026-12-15
 
 The Windows key belongs to the desktop in front, and desktops switch cleanly.

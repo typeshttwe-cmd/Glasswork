@@ -228,6 +228,16 @@ pub fn reconcile(app: &AppHandle, s: &Settings) {
         set_visible(app, label, want);
     }
 
+    // The widgets belong to the desktop: below every app window, unless one
+    // is being used (a text field in a widget has the focus).
+    if is_visible("widgets") {
+        if let Some(h) = hwnd_of(app, "widgets") {
+            if win::wm::foreground() != h && win::wm::covers_a_window(h) {
+                glass::send_to_bottom(h);
+            }
+        }
+    }
+
     // About once a second: repair style and z-order drift caused by other
     // programs (or Tao), and click-through left on/off by a missed event.
     let due = {
@@ -262,6 +272,7 @@ pub fn reconcile(app: &AppHandle, s: &Settings) {
                 glass::set_click_through(h, true);
             }
         }
+        crate::overlay::hide_forgotten_panels(app);
         if s.dock.enabled {
             crate::overlay::repair_plate(app);
         }

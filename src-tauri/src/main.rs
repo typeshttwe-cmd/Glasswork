@@ -490,12 +490,8 @@ fn main() {
             let h3 = handle.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_millis(1500));
-                let _ = h3.run_on_main_thread({
-                    let h = h3.clone();
-                    move || {
-                        overlay::ensure(&h, "spotlight");
-                    }
-                });
+                // Not on the event loop: asked for there, it would also open.
+                overlay::ensure(&h3, "spotlight");
             });
 
             let first_run = !s.startup.first_run_done;

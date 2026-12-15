@@ -613,6 +613,70 @@ fn present_panel(w: &WebviewWindow) {
     }
 }
 
+/// Panels that close when they lose the focus.
+const PANELS: [&str; 5] = ["spotlight", "control", "notifications", "launchpad", "stage"];
+
+fn hide_panel(app: &AppHandle, label: &str) {
+    match label {
+        "launchpad" => hide_launchpad(app),
+        "control" => app
+            .state::<AppState>()
+            .control_visible
+            .store(false, Ordering::Relaxed),
+        _ => {}
+    }
+    if let Some(w) = app.get_webview_window(label) {
+        let _ = w.hide();
+        // The window library skips the hide when it believes the window is
+        // hidden already; look at the real window once it has had its turn.
+        if let Some(h) = hwnd(&w) {
+            let _ = w.run_on_main_thread(move || {
+                if glass::is_shown(h) {
+                    glass::hide_now(h);
+                }
+            });
+        }
+    }
+}
+
+fn panel_shown(app: &AppHandle, label: &str) -> Option<isize> {
+    let h = app.get_webview_window(label).and_then(|w| hwnd(&w))?;
+    glass::is_shown(h).then_some(h)
+}
+
+/// Closes every open panel: when the desktop mode or the workspace changes,
+/// which does not always take the focus away from them.
+pub fn hide_panels(app: &AppHandle) {
+    for label in PANELS {
+        if panel_shown(app, label).is_some() {
+            hide_panel(app, label);
+        }
+    }
+}
+
+/// Closes panels that are on screen without the focus. One that never got
+/// it cannot lose it, and would stay open. Called about once a second; a
+/// panel has to be seen that way twice, so one just opening is left alone.
+pub fn hide_forgotten_panels(app: &AppHandle) {
+    static SEEN: Mutex<Vec<&str>> = Mutex::new(Vec::new());
+    let front = glasswork_win::wm::foreground();
+    let mut seen = SEEN.lock();
+    let before = std::mem::take(&mut *seen);
+    for label in PANELS {
+        match panel_shown(app, label) {
+            Some(h) if h != front => {
+                if before.contains(&label) {
+                    log::info!("{label}: closed, it was open without the focus");
+                    hide_panel(app, label);
+                } else {
+                    seen.push(label);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Launchpad: covers the monitor under the pointer. Toggles.
 pub fn show_launchpad(app: &AppHandle) {
     let Some(w) = ensure(app, "launchpad") else {

@@ -132,6 +132,7 @@ pub fn switch_to(app: &AppHandle, mode: &str) -> Result<Settings, String> {
     let t0 = Instant::now();
     let env = if matches!(mode, "windows" | "classic") { "" } else { mode };
     crate::shellwin::close(app);
+    crate::overlay::hide_panels(app);
     // The shell in front fades out first; in Windows mode there is none.
     if from != "windows" {
         let _ = app.emit("environment-leaving", env);

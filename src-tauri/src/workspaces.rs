@@ -93,13 +93,18 @@ pub fn get(app: &AppHandle) -> Workspaces {
 /// names) and roughly every 2 s for window counts.
 pub fn start_watch(app: &AppHandle) {
     let a = app.clone();
+    // Its own memory: a page that asks for the state in between updates
+    // CURRENT first, and the switch would go unnoticed here.
+    let seen = AtomicUsize::new(vdesk::read().current);
     vdesk::watch(Some(Box::new(move |d| {
-        let switched = CURRENT.swap(d.current, Ordering::Relaxed) != d.current;
+        CURRENT.store(d.current, Ordering::Relaxed);
+        let switched = seen.swap(d.current, Ordering::Relaxed) != d.current;
         let a2 = a.clone();
         std::thread::spawn(move || {
             let w = enrich(&a2, d);
             let _ = a2.emit("workspaces", &w);
             if switched {
+                crate::overlay::hide_panels(&a2);
                 crate::tiler::desktop_changed(&a2);
                 remember(&a2, w.current);
             }
