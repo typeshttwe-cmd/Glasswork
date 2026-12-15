@@ -288,7 +288,7 @@ unsafe fn sync_hooks() {
     }
     hook(&KEY_HOOK, WH_KEYBOARD_LL, Some(on_key));
     let win = lock(&ENGINE).win_down();
-    if (win && !PAUSED.load(Relaxed)) || DRAG.load(Relaxed) != 0 {
+    if win || DRAG.load(Relaxed) != 0 {
         hook(&MOUSE_HOOK, WH_MOUSE_LL, Some(on_mouse));
     } else {
         unhook(&MOUSE_HOOK);
@@ -369,7 +369,8 @@ pub fn configure(table: Table, on: bool) {
     post(WM_SYNC);
 }
 
-/// Pauses shortcuts while a fullscreen game is in front.
+/// Pauses shortcuts while a fullscreen game is in front, except the ones in
+/// `keys::works_in_games`.
 pub fn set_paused(on: bool) {
     PAUSED.store(on, Relaxed);
 }

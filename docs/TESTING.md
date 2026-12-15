@@ -89,6 +89,6 @@ These change the real desktop, so they belong on a separate Windows user account
 5. Two monitors with different scaling: Dock, island and menu bar on the chosen display at the right size.
 6. Install over 1.0.4, then uninstall: settings migrate, the taskbar is restored, the startup entry is removed.
 7. Caelestia and Serpantinum: Win+1…4 switch desktops, Win+Shift+2 moves the active window and follows, Win+Tab opens the overview and dragging a window there moves it. Win+arrows move the focus between tiles.
-8. A fullscreen game with an environment active: shortcuts pause, the bar steps aside, nothing is re-tiled.
+8. A fullscreen game with an environment active: shortcuts pause except changing workspace (Win+2 leaves the game, Win+1 returns to it), the bar steps aside and is there on the other workspace, nothing is re-tiled.
 9. Two monitors: each monitor tiles on its own; the bar sits on the chosen display.
 10. Switch back to Classic, then quit: the taskbar returns, the reserved edges are released, window borders and corners are back to Windows' defaults.

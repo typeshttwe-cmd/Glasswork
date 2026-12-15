@@ -155,7 +155,7 @@
   <Row label="Global workspace shortcuts" desc="Win+1…0, Win+Shift+1…0 and the rest of the key table. Off leaves every Win shortcut to Windows.">
     <Toggle bind:value={d.shell.shortcuts} />
   </Row>
-  <Row label="Pause shortcuts in fullscreen apps" desc="Games and fullscreen video keep every key.">
+  <Row label="Pause shortcuts in fullscreen apps" desc="Games and fullscreen video keep their keys. Changing workspace with Win (Win+1…0, Win+wheel) still works.">
     <Toggle bind:value={d.shell.pauseInFullscreen} />
   </Row>
 </Group>

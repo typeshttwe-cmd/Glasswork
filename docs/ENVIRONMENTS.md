@@ -71,7 +71,7 @@ Shortcuts are read by a low-level keyboard hook (`WH_KEYBOARD_LL`) because Explo
 
 **When Windows does not let a hook see the keys**, mainly while a program running as administrator is in front, Start can still open. If it opens because of a Win tap, Glasswork closes it and opens the launcher.
 
-Shortcuts pause while a fullscreen app or game is in front (Dashboard › Desktop Environments › "Pause shortcuts in fullscreen apps"), and are off entirely when "Global workspace shortcuts" is off.
+Shortcuts pause while a fullscreen app or game is in front (Dashboard › Desktop Environments › "Pause shortcuts in fullscreen apps"). Only the ones that change workspace with Win held (Win+1…0, Win+wheel) keep working there. All of them are off entirely when "Global workspace shortcuts" is off.
 
 Caelestia's defaults:
 

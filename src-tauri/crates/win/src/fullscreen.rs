@@ -1,6 +1,7 @@
 //! Detects a fullscreen app or game in front, so overlays can step aside.
 
 use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
@@ -62,6 +63,18 @@ pub fn fullscreen_monitor() -> Option<RECT> {
         let n = GetClassNameW(fg, &mut cls);
         let cls = String::from_utf16_lossy(&cls[..n.max(0) as usize]);
         if is_shell_surface(&cls) {
+            return None;
+        }
+        // After a desktop switch a game can stay the foreground window
+        // although it is on the other desktop now.
+        let mut cloaked = 0u32;
+        let _ = DwmGetWindowAttribute(
+            fg,
+            DWMWA_CLOAKED,
+            (&raw mut cloaked).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        if cloaked != 0 {
             return None;
         }
         let mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);

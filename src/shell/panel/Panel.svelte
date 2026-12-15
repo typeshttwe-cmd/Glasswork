@@ -15,12 +15,25 @@
   let closing = $state(false);
   let gen = $state(0);
   let closer: ReturnType<typeof setTimeout> | undefined;
+  // The page draws a drawer before its window is on screen. Its opening
+  // animation holds at the first frame until then, or most of it would
+  // have played unseen.
+  let waiting = $state(false);
+  let starter: ReturnType<typeof setTimeout> | undefined;
+  function start() {
+    clearTimeout(starter);
+    // Two frames: the first one with the window shown has been drawn.
+    requestAnimationFrame(() => requestAnimationFrame(() => (waiting = false)));
+  }
   const env = $derived(shell.env || "caelestia");
 
   function open(d: string) {
     // Opened again while it was still fading out: stay.
     clearTimeout(closer);
     closing = false;
+    waiting = true;
+    clearTimeout(starter);
+    starter = setTimeout(start, 250);
     drawer = d;
     gen++;
   }
@@ -38,6 +51,7 @@
   onMount(() => {
     shell.init();
     on<{ drawer: string }>("shell-open", (p) => open(p.drawer));
+    on("shell-shown", start);
     on("shell-closing", close);
     on("shell-close", () => {
       clearTimeout(closer);
@@ -65,7 +79,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="gw-panel {env}" class:closing onclick={(e) => e.target === e.currentTarget && close()} style="--T:{shell.mode?.frame ? shell.mode.frameThickness : 0}px; --B:{shell.mode?.barSize ?? 40}px">
+<div class="gw-panel {env}" class:closing class:waiting onclick={(e) => e.target === e.currentTarget && close()} style="--T:{shell.mode?.frame ? shell.mode.frameThickness : 0}px; --B:{shell.mode?.barSize ?? 40}px">
   {#if drawer}
     {#key gen}
       {#if place === "full"}
@@ -100,6 +114,10 @@
   }
   .gw-panel.closing {
     opacity: 0;
+  }
+  .gw-panel.waiting,
+  .gw-panel.waiting :global(*) {
+    animation-play-state: paused !important;
   }
   .drawer {
     position: fixed;
@@ -139,9 +157,15 @@
     right: calc(var(--R) * -1);
     background: radial-gradient(circle at 100% 0, transparent calc(var(--R) - 0.5px), var(--surf) var(--R));
   }
+  /* Both ends are spelled out: a clip cannot be blended with "none", the
+     browser then switches from one to the other in a single frame. The
+     sides stay open for the concave corners outside the box. */
   @keyframes c-up {
     from {
-      clip-path: inset(100% 0 0 0 round var(--R));
+      clip-path: inset(100% calc(var(--R) * -1) 0);
+    }
+    to {
+      clip-path: inset(0 calc(var(--R) * -1) 0);
     }
   }
   /* Serpantinum: a floating card under the bar (or above the bottom edge

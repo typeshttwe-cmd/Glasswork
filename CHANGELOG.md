@@ -2,6 +2,18 @@
 
 All notable changes to Glasswork. Versions follow [Semantic Versioning](https://semver.org).
 
+## 3.1.3 — 2026-12-15
+
+### Fixed
+- The workspace can be changed from a fullscreen game with Win+1…0 or Win+wheel. All shortcuts used to pause there; the others still do.
+- The bar no longer stays hidden on another workspace because of a fullscreen game on the one just left.
+
+## 3.1.2 — 2026-12-15
+
+### Fixed
+- Caelestia's launcher, clipboard and wallpaper panels, dashboard, sidebar and bar pop-outs slide open. Their opening animation jumped from closed to open in a single frame.
+- Panels that take typing start their opening animation when they are on screen, not before.
+
 ## 3.1.1 — 2026-12-15
 
 ### Fixed

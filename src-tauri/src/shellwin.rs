@@ -160,6 +160,7 @@ pub fn show(app: &AppHandle, drawer: &str) {
             log::warn!("{drawer}: Windows refused the keyboard focus");
             let _ = w.set_focus();
         }
+        let _ = app.emit_to("shellpanel", "shell-shown", ());
     }
 }
 

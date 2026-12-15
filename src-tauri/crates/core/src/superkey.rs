@@ -140,17 +140,19 @@ impl Engine {
         }
     }
 
+    fn lookup(&self, vk: u16, mods: u8, paused: bool) -> Option<String> {
+        self.table
+            .get(&(mods, vk))
+            .filter(|a| !paused || keys::works_in_games(mods, a))
+            .cloned()
+    }
+
     fn press(&mut self, vk: u16, mods: u8, time: u32, paused: bool) -> Out {
         let repeat = self
             .held
             .get(&vk)
             .is_some_and(|t| time.wrapping_sub(*t) < REPEAT_GAP_MS);
-        let hit = if paused {
-            None
-        } else {
-            self.table.get(&(mods, vk)).cloned()
-        };
-        let Some(action) = hit else {
+        let Some(action) = self.lookup(vk, mods, paused) else {
             // A key Glasswork took stays taken until it is released, even
             // if a modifier was let go first: no stray characters.
             if repeat {
@@ -188,11 +190,8 @@ impl Engine {
 
     pub fn wheel(&mut self, up: bool, mods: u8, time: u32, paused: bool) -> Out {
         self.pending = false;
-        if paused {
-            return Out::default();
-        }
         let vk = if up { WHEEL_UP } else { WHEEL_DOWN };
-        let Some(action) = self.table.get(&(mods, vk)).cloned() else {
+        let Some(action) = self.lookup(vk, mods, paused) else {
             return Out::default();
         };
         if mods & WIN != 0 {
@@ -338,6 +337,31 @@ mod tests {
         assert_eq!(e.key(Q, true, WIN, 10, true), Out::default());
         assert_eq!(e.key(Q, false, WIN, 20, true), Out::default());
         assert_eq!(e.key(LWIN, false, WIN, 30, true), Out::default(), "no injected key either");
+    }
+
+    #[test]
+    fn workspaces_can_be_changed_from_a_game() {
+        for env in ["classic", "caelestia", "serpantinum"] {
+            let mut e = engine(env);
+            e.key(LWIN, true, 0, 0, true);
+            let out = e.key(0x32, true, WIN, 10, true);
+            assert_eq!(out.action.as_deref(), Some("workspace 2"), "{env}");
+            assert!(out.swallow, "the game does not get the 2");
+            assert!(e.key(0x32, false, WIN, 20, true).swallow);
+            assert!(e.key(LWIN, false, WIN, 30, true).mask, "Start stays closed");
+            // Moving windows stays off, and so do the same keys without Win.
+            assert_eq!(e.key(0x32, true, WIN | SHIFT, 40, true), Out::default());
+            e.key(0x32, false, WIN | SHIFT, 50, true);
+            assert_eq!(e.key(0x32, true, 0, 60, true), Out::default());
+        }
+        let mut e = engine("serpantinum");
+        e.key(LWIN, true, 0, 0, true);
+        assert_eq!(
+            e.wheel(false, WIN, 10, true).action.as_deref(),
+            Some("workspace next")
+        );
+        assert_eq!(e.wheel(false, 0, 400, true), Out::default());
+        assert_eq!(e.button(1, true, WIN, 500, true), Out::default());
     }
 
     #[test]

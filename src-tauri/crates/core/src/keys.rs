@@ -90,6 +90,13 @@ pub fn repeats(action: &str) -> bool {
     )
 }
 
+/// Shortcuts that keep working while a fullscreen game has the rest of the
+/// keyboard: changing workspace, with Win held. Without Win the keys could
+/// be the game's own.
+pub fn works_in_games(mods: u8, action: &str) -> bool {
+    mods & WIN != 0 && action.split_whitespace().next() == Some("workspace")
+}
+
 /// Virtual-key code of a key name ("3", "Q", "Tab", "Left", "F5"…).
 pub fn vk(name: &str) -> Option<u16> {
     let n = name.trim();

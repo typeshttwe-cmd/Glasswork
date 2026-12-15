@@ -590,19 +590,30 @@
     bottom: calc(var(--R) * -1);
     background: radial-gradient(circle at 0 100%, transparent calc(var(--R) - 0.5px), var(--surf) var(--R));
   }
+  /* Both ends are spelled out: a clip cannot be blended with "none". The
+     negative sides leave room for the concave corners outside the box. */
   @keyframes grow-x {
     from {
-      clip-path: inset(0 100% 0 0 round var(--R));
+      clip-path: inset(calc(var(--R) * -1) 100% calc(var(--R) * -1) 0);
+    }
+    to {
+      clip-path: inset(calc(var(--R) * -1) 0 calc(var(--R) * -1) 0);
     }
   }
   @keyframes grow-xr {
     from {
-      clip-path: inset(0 0 0 100% round var(--R));
+      clip-path: inset(calc(var(--R) * -1) 0 calc(var(--R) * -1) 100%);
+    }
+    to {
+      clip-path: inset(calc(var(--R) * -1) 0 calc(var(--R) * -1) 0);
     }
   }
   @keyframes grow-y {
     from {
-      clip-path: inset(0 0 100% 0 round var(--R));
+      clip-path: inset(0 calc(var(--R) * -1) 100%);
+    }
+    to {
+      clip-path: inset(0 calc(var(--R) * -1) 0);
     }
   }
   .pop {
